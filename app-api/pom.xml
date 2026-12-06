@@ -205,7 +205,7 @@
         <dependency>
             <groupId>org.ligoj.plugin</groupId>
             <artifactId>plugin-ui</artifactId>
-            <version>[5.0.8,)</version>
+            <version>[5.0.9,)</version>
             <scope>runtime</scope>
         </dependency>
     </dependencies>
