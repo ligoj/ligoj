@@ -617,6 +617,51 @@ cryptoHelper.decryptAsNeeded(value);
 cryptoHelper.decrypt(value);
 ```
 
+### External parameter values
+
+A node or subscription value of a `TEXT` parameter can be a reference to an OpenBao, or HashiCorp Vault, KV secret instead of the value itself.
+Ligoj reads it when a plugin needs the value, through the connection of the master password: the `app.crypto.vault.*` settings of [bootstrap](https://github.com/ligoj/bootstrap).
+The secret then lives and rotates in OpenBao.
+
+In the node and subscription forms, the shield toggle of a text parameter switches it to a reference.
+The toggle shows when OpenBao is configured and the parameter accepts references.
+
+A reference is `<path>` or `<path>#<field>`:
+
+- `<path>` is the API path without `/v1/`, such as `secret/data/ligoj/service:id:ldap:password` for KV v2.
+- The default `<field>` is the last segment of the parameter identifier: `password` for `service:id:ldap:password`.
+
+With the default pattern, the secret of a parameter is `secret/data/ligoj/<parameter>`, or a path below it for each instance, such as `secret/data/ligoj/service:id:ldap:password/main`.
+
+The allowed paths are given by `ligoj.parameter.external.pattern`, default `secret/data/ligoj/${parameter}`.
+A reference is valid when its path equals the pattern or is below it.
+The variables are computed from the node holding the value, or from the subscribed node for a subscription value:
+
+| Variable       | Value                                                          | Sample for `service:id:ldap:local1` |
+| -------------- | -------------------------------------------------------------- | ----------------------------------- |
+| `${service}`   | The first two segments of the node identifier                  | `service:id`                        |
+| `${plugin}`    | The first three segments, or the whole identifier when shorter | `service:id:ldap`                   |
+| `${node}`      | The node identifier                                            | `service:id:ldap:local1`            |
+| `${parameter}` | The parameter identifier                                       | `service:id:ldap:url`               |
+
+- The pattern is read as is, without placeholder resolution: system property, environment variable `LIGOJ_PARAMETER_EXTERNAL_PATTERN`, application properties, then the database configuration. An unknown variable refuses every reference, with an error in the log.
+- Always refused: an empty, `.` or `..` segment, the characters `?`, `%`, `\`, whitespace and control characters, and the path of the master password.
+- The scope is checked when a value is saved, and each time it is read.
+- The resolved secrets are cached 5 minutes in the `parameter-secrets` cache: `cache.parameter-secrets.ttl`, in seconds, `0` to disable it. The node and subscription parameter caches hold the references only.
+- A reference that cannot be read fails the plugin operation, such as a subscription or a connection test, with its cause. The scheduled health checks report such a node DOWN, with its subscriptions.
+- The viewers of a project or a node never see an external value, nor its reference. An administrator editing a node sees the reference.
+- A parameter whose value is read by a database query refuses references: `service:id:group`.
+
+**Rotation**: after a rotation in OpenBao, Ligoj uses the new secret once the cache TTL is over.
+The identity plugins, such as LDAP, SQL and Cognito, and the primary identity node keep a long-lived client built from their parameters.
+After rotating one of their secrets, such as an LDAP bind password, invalidate all the caches, or restart the API.
+
+**Scope and risk**: the default scope keeps a value to the secrets of its own parameter.
+So a subscription value never reaches the secret of a node parameter, such as an administrator password, even when a plugin echoes a value in an error message or a status.
+Inside the scope of a parameter, a value can still reference the secret of another instance, or of another project, for that same parameter.
+`${node}` confines the values to their node, such as `secret/data/ligoj/${parameter}/${node}`.
+A pattern without `${parameter}`, such as `secret/data/ligoj/${plugin}`, lets a subscriber reference the secrets of the node parameters: a plugin echoing a value would reveal them.
+
 ## Pagination
 
 ### Code summary
@@ -2579,6 +2624,7 @@ Java properties (injected in `CUSTOM_OPTS` with `-Dxxx=yyyy`) and Spring-Boot pr
 | cache.location                                        | `classpath:META-INF/hazelcast-local.xml` | Custom Hazelcast configuration file location                                                         |
 | cache.${cache_name}.ttl                               |                                          | For each cache, default TTL can be adjusted.                                                         |
 | cache.${cache_name}.cron                              |                                          | For each cache, fixed expiry times as a Spring CRON expression in the server time zone, such as `0 0 3 * * *`. Takes precedence over the TTL. The identity caches `id-ldap-data` and `id-cognito-data` also run their full reads at these times. |
+| cache.parameter-secrets.ttl                           | `300`                                    | TTL in seconds of the resolved external parameter values. `0` disables this cache. See [External parameter values](#external-parameter-values). |
 | event.purge                                           | `0 0 4 * * ?`                            | CRON expression to purge the expired node and subscription events                                    |
 | event.retention                                       | `365`                                    | Retention in days of the events. The last event of each node and subscription is kept                |
 | feature:iam:node:primary                              | `empty`                                  | Ligoj `plugin-id` node's identifier used as primary IAM provider. `empty` = always granted.          |
@@ -2622,6 +2668,7 @@ Java properties (injected in `CUSTOM_OPTS` with `-Dxxx=yyyy`) and Spring-Boot pr
 | ligoj.log.file.size                                   | `10 MB`                                  | Max log file size                                                                                    |
 | ligoj.log.file.enabled                                | `true`                                   | Enablement of log file                                                                               |
 | ligoj.name                                            | `Ligoj`                                  | Applicatio name displayed to authenticated users in about, titles, etc.                              |
+| ligoj.parameter.external.pattern                      | `secret/data/ligoj/${parameter}`         | Allowed OpenBao paths of the external parameter values. See [External parameter values](#external-parameter-values). |
 | ligoj.plugin.enabled                                  | `true`                                   | When false, plugins are not loaded and their state is not updated                                    |
 | ligoj.plugin.ignore                                   | `plugin-password-management`             | Filtered (deprecated, fixed version, etc.) plugins for installation or updates from the repositories |
 | ligoj.plugin.install                                  | ``                                       | List plugin identifiers to automatically install at start time: `p1,p2,...`.                         |

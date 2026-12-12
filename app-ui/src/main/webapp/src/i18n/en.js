@@ -364,6 +364,9 @@ export default {
   'error.ldap-down': 'The user directory is not available',
   'error.mail-down': 'The mail could not be sent',
   'error.cycle': 'Detected {this} cycle',
+  'error.external-not-configured': 'The parameter {0} reads an OpenBao secret, but OpenBao is not configured',
+  'error.external-scope': 'The OpenBao reference of the parameter {0} is outside the allowed paths',
+  'error.external-read': 'The OpenBao secret of the parameter {0} cannot be read: {1}',
   // Validation rules — surfaced when a JSR-303-shape body
   // `{ errors: { <field>: [{ rule, parameters }] } }` lands. Each entry
   // is `error.rule.<rule-name>` so a backend `rule: "group-type"`
@@ -387,6 +390,12 @@ export default {
   'error.rule.invalid-mode-transition': 'Only a Link or Create node can change its mode, to All',
   'error.rule.group-type': 'The selected group is not of type Project',
   'error.rule.StartsWith': 'Must start with {0}',
+  'error.rule.external-source': 'Unknown source of external value',
+  'error.rule.external-type': 'Only a text parameter can be read from OpenBao',
+  'error.rule.not-available-for-external': 'This parameter cannot be read from OpenBao',
+  'error.rule.external-not-configured': 'OpenBao is not configured',
+  'error.rule.external-read': 'The OpenBao secret cannot be read: {cause}',
+  'error.rule.external-scope': 'Invalid OpenBao reference, or outside the allowed paths',
 
   // Common (additions)
   'common.confirm': 'Confirm',

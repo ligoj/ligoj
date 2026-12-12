@@ -359,6 +359,9 @@ export default {
   'error.ldap-down': 'L\'annuaire utilisateur n\'est pas disponible',
   'error.mail-down': 'Le mail n\'a pas pu être envoyé',
   'error.cycle': 'Cycle {this} détecté',
+  'error.external-not-configured': 'Le paramètre {0} lit un secret OpenBao, mais OpenBao n\'est pas configuré',
+  'error.external-scope': 'La référence OpenBao du paramètre {0} est hors des chemins autorisés',
+  'error.external-read': 'Le secret OpenBao du paramètre {0} ne peut pas être lu : {1}',
   // Règles de validation (cf. en.js pour la convention).
   'error.rule.NotNull': 'Ce champ est requis',
   'error.rule.NotBlank': 'Ce champ est requis',
@@ -378,6 +381,12 @@ export default {
   'error.rule.invalid-mode-transition': 'Seul un nœud Lier ou Créer peut changer de mode, vers Tous',
   'error.rule.group-type': 'Le groupe sélectionné n\'est pas de type Projet',
   'error.rule.StartsWith': 'Doit commencer par {0}',
+  'error.rule.external-source': 'Source de valeur externe inconnue',
+  'error.rule.external-type': 'Seul un paramètre texte peut être lu depuis OpenBao',
+  'error.rule.not-available-for-external': 'Ce paramètre ne peut pas être lu depuis OpenBao',
+  'error.rule.external-not-configured': 'OpenBao n\'est pas configuré',
+  'error.rule.external-read': 'Le secret OpenBao ne peut pas être lu : {cause}',
+  'error.rule.external-scope': 'Référence OpenBao invalide, ou hors des chemins autorisés',
 
   // Common (additions)
   'common.confirm': 'Confirmer',
