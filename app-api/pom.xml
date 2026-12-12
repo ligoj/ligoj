@@ -20,7 +20,7 @@
         <url>https://github.com/ligoj/ligoj</url>
     </scm>
     <properties>
-        <api.version>5.0.6</api.version>
+        <api.version>5.0.7</api.version>
         <cyclonedx.version>2.9.3</cyclonedx.version>
         <resource.delimiter>@</resource.delimiter>
     </properties>
