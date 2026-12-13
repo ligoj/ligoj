@@ -24,4 +24,5 @@ app-ui/src/main/webapp/src/main/resources/static/
 /app-ui/src/main/webapp/node_modules
 /.claude/settings.json
 app-api/plugin-vendors/plugin-vendors-default.p12
-docs/superpowers/plans/2026-10-10-*.md
+docs/superpowers/plans/20*.md
+docs/superpowers/specs/20*.md
