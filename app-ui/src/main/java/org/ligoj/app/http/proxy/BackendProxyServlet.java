@@ -14,6 +14,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.ee11.proxy.AsyncMiddleManServlet;
@@ -74,6 +75,16 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 	 * SID
 	 */
 	private static final long serialVersionUID = -3387356144222298075L;
+
+	/**
+	 * Request attribute holding the {@link System#nanoTime()} when the proxy received a bench request.
+	 */
+	static final String BENCH_START = "ligoj.bench.start";
+
+	/**
+	 * Request path of the bench, after the context path.
+	 */
+	private static final String BENCH_PATH = "/rest/system/bench/";
 
 	/**
 	 * Target backend's endpoint.
@@ -274,6 +285,10 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 
 	@Override
 	protected String rewriteTarget(final HttpServletRequest request) {
+		if (isBenchRequest(request)) {
+			// First proxy step: the bench proxy time starts here
+			request.setAttribute(BENCH_START, System.nanoTime());
+		}
 		var path = request.getRequestURI();
 		if (!path.startsWith(this.prefix)) {
 			// No match
@@ -391,6 +406,21 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 		}
 		proxyResponse.addHeader("Access-Control-Allow-Origin", corsOrigin);
 		proxyResponse.addHeader("Vary", corsVary);
+		if (clientRequest.getAttribute(BENCH_START) instanceof Long start) {
+			// Bench only: time from the proxy receiving the request to receiving the API response headers
+			proxyResponse.addHeader("Server-Timing",
+					String.format(Locale.ROOT, "proxy;dur=%.3f", (System.nanoTime() - start) / 1_000_000d));
+		}
+	}
+
+	/**
+	 * Indicates the request targets the bench API, the only one receiving the proxy timing.
+	 *
+	 * @param request The original request.
+	 * @return <code>true</code> for a bench request.
+	 */
+	static boolean isBenchRequest(final HttpServletRequest request) {
+		return Strings.CS.removeStart(request.getRequestURI(), request.getContextPath()).startsWith(BENCH_PATH);
 	}
 
 	/**

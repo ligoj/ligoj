@@ -17,6 +17,7 @@ import org.eclipse.jetty.http.HttpHeader;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -678,6 +679,52 @@ class HtmlProxyFilterTest {
 			when(response.getHeaders()).thenReturn(HttpFields.build());
 			servlet.onServerResponseHeaders(request, proxyResponse, response);
 			verify(proxyResponse, never()).addHeader("Content-Type", "text/html");
+		}
+
+		@Test
+		void rewriteTargetMarksBenchStart() throws ServletException {
+			setupRedirection("/rest", "http://proxified:1/endpoint");
+			final var request = mock(HttpServletRequest.class);
+			when(request.getRequestURI()).thenReturn("context/rest/system/bench/ping");
+			when(request.getContextPath()).thenReturn("context");
+			servlet.rewriteTarget(request);
+			verify(request).setAttribute(eq(BackendProxyServlet.BENCH_START), anyLong());
+		}
+
+		@Test
+		void rewriteTargetSkipsOtherPaths() throws ServletException {
+			setupRedirection("/rest", "http://proxified:1/endpoint");
+			final var request = mock(HttpServletRequest.class);
+			when(request.getRequestURI()).thenReturn("context/rest/system/user");
+			when(request.getContextPath()).thenReturn("context");
+			servlet.rewriteTarget(request);
+			verify(request, never()).setAttribute(eq(BackendProxyServlet.BENCH_START), any());
+		}
+
+		@Test
+		void serverTimingOnBench() {
+			final var request = mock(HttpServletRequest.class);
+			final var proxyResponse = mock(HttpServletResponse.class);
+			final var response = mock(Response.class);
+			when(request.getAttribute(BackendProxyServlet.BENCH_START)).thenReturn(System.nanoTime() - 5_000_000);
+			when(response.getStatus()).thenReturn(HttpServletResponse.SC_OK);
+			when(response.getHeaders()).thenReturn(HttpFields.build());
+			servlet.onServerResponseHeaders(request, proxyResponse, response);
+			final var value = ArgumentCaptor.forClass(String.class);
+			verify(proxyResponse).addHeader(eq("Server-Timing"), value.capture());
+			Assertions.assertTrue(value.getValue().matches("proxy;dur=\\d+\\.\\d{3}"), value.getValue());
+			Assertions.assertTrue(Double.parseDouble(value.getValue().substring("proxy;dur=".length())) >= 5);
+		}
+
+		@Test
+		void noServerTimingOtherwise() {
+			final var request = mock(HttpServletRequest.class);
+			final var proxyResponse = mock(HttpServletResponse.class);
+			final var response = mock(Response.class);
+			when(response.getStatus()).thenReturn(HttpServletResponse.SC_OK);
+			when(response.getHeaders()).thenReturn(HttpFields.build());
+			servlet.onServerResponseHeaders(request, proxyResponse, response);
+			verify(proxyResponse, never()).addHeader(eq("Server-Timing"), any());
 		}
 
 		@Test
