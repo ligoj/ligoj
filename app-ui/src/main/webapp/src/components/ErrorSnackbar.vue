@@ -20,7 +20,7 @@
           </button>
           <pre v-if="e.details && open.has(e.id)" class="s-details">{{ e.details }}</pre>
         </div>
-        <button class="s-x" :title="t('common.dismiss')" @click="errorStore.dismiss(e.id)"><v-icon size="16">mdi-close</v-icon></button>
+        <button class="s-x" :aria-label="t('common.dismiss')" @click="errorStore.dismiss(e.id)"><v-icon size="16">mdi-close</v-icon><v-tooltip activator="parent" location="top"><LjTip :title="t('common.dismiss')" :text="t('common.dismissTip')" /></v-tooltip></button>
       </div>
     </transition-group>
   </div>
@@ -28,7 +28,7 @@
 
 <script setup>
 import { reactive } from 'vue'
-import { useErrorStore, useI18nStore, NodeIcon } from '@ligoj/host'
+import { useErrorStore, useI18nStore, NodeIcon, LjTip } from '@ligoj/host'
 
 const errorStore = useErrorStore()
 const i18n = useI18nStore()

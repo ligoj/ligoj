@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import LjTip from './components/LjTip.vue'
 import { createPinia, setActivePinia } from 'pinia'
 import App from './App.vue'
 import vuetify from './plugins/vuetify.js'
@@ -32,6 +33,9 @@ bootReduceMotion()
 registerHostModules({ '@ligoj/host': hostModule, vue: vueModule, 'vue-router': routerModule, pinia: piniaModule, vuetify: vuetifyModule })
 
 const app = createApp(App)
+// The rich tooltip content, global: a plug-in template writes <LjTip> with no import, so a plug-in using it still
+// loads on a host without it (the tooltip is then empty) instead of being refused by the compatibility check
+app.component('LjTip', LjTip)
 const pinia = createPinia()
 
 // Capture browser JS errors and forward them to the backend as early as

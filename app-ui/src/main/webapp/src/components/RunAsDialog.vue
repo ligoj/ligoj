@@ -132,7 +132,7 @@ async function start() {
 
 .run-as-error {
   margin-top: 4px;
-  color: rgb(var(--v-theme-error));
+  color: rgb(var(--v-theme-error-text));
   font-size: .85em;
 }
 

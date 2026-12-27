@@ -7,11 +7,11 @@
         size="small"
         variant="text"
         class="no-row-edit"
-        :aria-label="label"
-        :title="label"
+        :aria-label="label || t('common.actions')"
         @click.stop
       >
         <v-icon size="small">{{ icon }}</v-icon>
+        <v-tooltip activator="parent" location="top"><LjTip :title="label || t('common.actions')" :text="t('common.rowActionsTip')" /></v-tooltip>
       </v-btn>
     </template>
     <v-list density="compact" min-width="160">
@@ -59,12 +59,16 @@
  * The activator carries `.no-row-edit` + `@click.stop` so a table wired
  * with `@click:row` (row-click-to-edit) does not fire when the menu is used.
  */
+import { useI18nStore, LjTip } from '@ligoj/host'
+
 defineProps({
   /** [{ key, title, icon, color?, disabled?, chip?: [{ icon, text }], chipTooltip? }] */
   actions: { type: Array, default: () => [] },
   icon:    { type: String, default: 'mdi-dots-vertical' },
-  label:   { type: String, default: 'Actions' },
+  /** The button label and tooltip title; "Actions" by default. */
+  label:   { type: String, default: null },
 })
+const { t } = useI18nStore()
 defineEmits(['select'])
 </script>
 

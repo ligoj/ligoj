@@ -45,7 +45,7 @@
       <div class="vmodal-head">
         <span v-if="icon" class="mi"><v-icon color="#fff">{{ icon }}</v-icon></span>
         <h3>{{ title }}<code v-if="badge" class="badge">{{ badge }}</code></h3>
-        <button class="x" :aria-label="closeLabel" @click="close"><v-icon size="20">mdi-close</v-icon></button>
+        <button class="x" :aria-label="closeLabel" @click="close"><v-icon size="20">mdi-close</v-icon><v-tooltip activator="parent" location="bottom"><LjTip :title="closeLabel" :text="t(guard === undefined ? 'common.closeDialogTip' : 'common.closeDialogGuardTip')" /></v-tooltip></button>
       </div>
       <v-card-text class="vmodal-body"><slot :close="cancel" /></v-card-text>
       <div v-if="$slots.footer" class="vmodal-foot">
@@ -62,7 +62,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { useI18nStore, useFormGuard, LjConfirmDialog } from '@ligoj/host'
+import { useI18nStore, useFormGuard, LjConfirmDialog, LjTip } from '@ligoj/host'
 
 // The attributes go to the dialog, not to the guard confirmation beside it
 defineOptions({ inheritAttrs: false })
@@ -82,7 +82,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue'])
 const { t } = useI18nStore()
-const closeLabel = t('common.cancel')
+const closeLabel = t('common.close')
 
 // Only a guarded dialog holds a navigation: the guard watches the form and the route leave
 const formGuard = props.guard === undefined ? null : useFormGuard(computed(() => props.guard))

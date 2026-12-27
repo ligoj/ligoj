@@ -1,9 +1,10 @@
 <template>
-  <div class="shell" :class="{ 'nav-collapsed': collapsed }">
-    <!-- Sidebar -->
-    <aside class="sidebar">
-      <div class="brand" @click="go('/')">
-        <svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" class="brand-logo">
+  <div class="shell" :class="{ 'nav-collapsed': collapsed, 'nav-open': navOpen }">
+    <!-- Sidebar: pinned on a wide window, an overlay drawer under 900 px (useNavDrawer). Inert while off screen, so
+         the keyboard never reaches a hidden link. -->
+    <aside class="sidebar" :inert="narrow ? !navOpen : collapsed">
+      <a class="brand" href="#/" @click="onSubClick({ route: '/' }, $event)">
+        <svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" class="brand-logo" :class="{ mono: MONO_LOGO.has(theme.global.name.value) }" aria-hidden="true">
           <defs>
             <path d="M20 70 C20 70 2 87 8 118 C16 155 53 155 53 155 L53 117 C53 117 46 117 42 112 C36 104 40 96 40 96 L20 70Z" id="l1" />
             <path d="M53 117L129 117L129 155L53 155L53 117Z" id="l2" />
@@ -16,7 +17,7 @@
           <use fill="#ff6900" href="#l1" />
         </svg>
         <span class="brand-word">{{ appName }}</span>
-      </div>
+      </a>
       <nav class="nav">
         <!-- Real hash hrefs so middle-click / right-click "Open in new tab" /
              ctrl+click work natively; plain left-clicks are intercepted for
@@ -49,25 +50,30 @@
         <button class="foot-bug" :aria-label="i18n.t('about.reportBug')" @click="app.openBugDialog()"><v-icon size="18">mdi-bug-outline</v-icon><v-tooltip activator="parent" location="top" :text="i18n.t('about.reportBug')" /></button>
       </div>
     </aside>
+    <div v-if="navOpen" class="nav-scrim" @click="closeNav" />
 
     <!-- App bar -->
     <!-- Tinted while acting as another user (browser run-as) -->
     <header class="bar" :class="{ 'run-as': runAs.active }">
-      <button class="icon-btn" @click="collapsed = !collapsed" title="Menu"><v-icon>mdi-menu</v-icon></button>
+      <button class="icon-btn" :aria-label="i18n.t('nav.menu')" :aria-expanded="String(narrow ? navOpen : !collapsed)" @click="toggleNav"><v-icon>mdi-menu</v-icon>
+        <v-tooltip activator="parent" location="bottom"><LjTip :title="i18n.t('nav.menu')" :text="i18n.t('nav.menuTip')" /></v-tooltip>
+      </button>
       <!-- The single breadcrumb, in the chip style (relocated here from the
            per-view LjPageHeader, which no longer renders its own trail). -->
       <nav class="bcrumbs" aria-label="breadcrumb">
         <template v-for="(c, i) in displayCrumbs" :key="i">
           <span v-if="i" class="bc-sep">›</span>
-          <a v-if="c.to && i < displayCrumbs.length - 1" class="bc-chip link" @click="go(c.to)">
+          <a v-if="c.to && i < displayCrumbs.length - 1" class="bc-chip link" :href="`#${c.to}`" @click="onSubClick({ route: c.to }, $event)">
             <v-icon v-if="crumbIcon(c, false)" size="13">{{ crumbIcon(c, false) }}</v-icon>{{ c.title }}
           </a>
-          <span v-else class="bc-chip" :class="{ cur: i === displayCrumbs.length - 1 }">
+          <span v-else class="bc-chip" :class="{ cur: i === displayCrumbs.length - 1 }" :aria-current="i === displayCrumbs.length - 1 ? 'page' : undefined">
             <v-icon v-if="crumbIcon(c, i === displayCrumbs.length - 1)" size="13">{{ crumbIcon(c, i === displayCrumbs.length - 1) }}</v-icon>{{ c.title }}
           </span>
         </template>
       </nav>
-      <button v-if="app.refresh" class="icon-btn refresh-btn" :class="{ spin: refreshing }" :title="i18n.t('nav.refresh')" @click="onRefresh"><v-icon>mdi-refresh</v-icon></button>
+      <button v-if="app.refresh" class="icon-btn refresh-btn" :class="{ spin: refreshing }" :aria-label="i18n.t('nav.refresh')" @click="onRefresh"><v-icon>mdi-refresh</v-icon>
+        <v-tooltip activator="parent" location="bottom"><LjTip :title="i18n.t('nav.refresh')" :text="i18n.t('nav.refreshTip')" /></v-tooltip>
+      </button>
       <span class="sp" />
       <!-- Plugin-contributed app-bar items (app.registerNavbarItem), e.g. the
            plug-in updates indicator of plugin-ui. -->
@@ -96,12 +102,13 @@
           </div>
         </v-tooltip>
       </button>
-      <button class="icon-btn" :title="i18n.t('nav.logout')" @click="logout"><v-icon>mdi-logout</v-icon></button>
+      <button class="icon-btn" :aria-label="i18n.t('nav.logout')" @click="logout"><v-icon>mdi-logout</v-icon>
+        <v-tooltip activator="parent" location="bottom"><LjTip :title="i18n.t('nav.logout')" :text="i18n.t('nav.logoutTip')" /></v-tooltip>
+      </button>
     </header>
 
     <main class="main"><router-view /></main>
 
-    <div class="toast" :class="{ show: toastMsg }">{{ toastMsg }}</div>
     <ErrorSnackbar />
     <!-- Persistent plugin-contributed mounts (e.g. plugin-ui's BugReportDialog
          and LoginPromptDialog). They are v-dialogs teleported to <body>, so
@@ -117,6 +124,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
 import { useAppStore } from '@/stores/app.js'
 import { useI18nStore } from '@/stores/i18n.js'
+import { useErrorStore } from '@/stores/error.js'
 import { pageTitleKey } from '@/utils/pageTitle.js'
 import { loadAllPlugins, pluginIdFromKey } from '@/plugins/loader.js'
 import registry from '@/plugins/registry.js'
@@ -129,6 +137,10 @@ import { incompatibilityWarnings } from '@/plugins/compatibility.js'
 import { codedWarningLink } from '@/utils/codedWarning.js'
 import { useDemoMode } from '@/composables/useDemoMode.js'
 import LigojIcon from '@/components/LigojIcon.vue'
+import LjTip from '@/components/LjTip.vue'
+import { useNavDrawer } from '@/composables/useNavDrawer.js'
+import { useTheme } from 'vuetify'
+import { MONO_LOGO } from '@/plugins/vuetify.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -136,6 +148,9 @@ const auth = useAuthStore()
 const runAs = useRunAsStore()
 const app = useAppStore()
 const i18n = useI18nStore()
+const errorStore = useErrorStore()
+// The logo takes one colour on the sidebars fading its brand colours (MONO_LOGO)
+const theme = useTheme()
 // Admin-level demo mode (localStorage-backed): drives the app-bar indicator chip.
 const { enabled: demoMode } = useDemoMode()
 const appName = computed(() => auth.appSettings?.name || 'Ligoj')
@@ -336,7 +351,9 @@ const NAV = computed(() => {
   }).filter((it) => (it.children ? it.children.length > 0 : allowed(it)))
 })
 
-const collapsed = ref(false)
+// Pinned sidebar (wide) and overlay drawer (narrow): a navigation closes the drawer
+const { collapsed, open: navOpen, narrow, toggle: toggleNav, close: closeNav } = useNavDrawer()
+watch(() => route.fullPath, closeNav)
 const title = computed(() => i18n.t(pageTitleKey(route.path)))
 function isNavActive(it) {
   return it.match ? route.path.startsWith(it.match) : it.route === route.path
@@ -374,13 +391,13 @@ function onNavClick(it, e) {
   } else if (it.route) {
     go(it.route)
   } else {
-    toast()
+    comingSoon()
   }
 }
 function onSubClick(c, e) {
   if (!isPlainLeftClick(e)) return
   e?.preventDefault()
-  c.route ? go(c.route) : toast()
+  c.route ? go(c.route) : comingSoon()
 }
 watch(() => route.path, () => {
   for (const it of NAV.value) if (it.children && isNavActive(it)) openSections[it.label] = true
@@ -446,12 +463,9 @@ function logout() {
   auth.logout()
 }
 
-let toastT
-const toastMsg = ref('')
-function toast(msg = i18n.t('nav.comingSoon')) {
-  toastMsg.value = msg
-  clearTimeout(toastT)
-  toastT = setTimeout(() => (toastMsg.value = ''), 2200)
+/** A menu entry without a page yet: said in the one notification stack, the snackbars. */
+function comingSoon() {
+  errorStore.info(i18n.t('nav.comingSoon'))
 }
 </script>
 
@@ -612,12 +626,19 @@ body {
   gap: 12px;
   padding: 15px 16px;
   cursor: pointer;
+  color: inherit;
+  text-decoration: none;
 }
 
 .brand-logo {
   width: 32px;
   height: 32px;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+}
+
+/* One colour, the sidebar's text colour, where the brand colours fade (plugins/vuetify.js MONO_LOGO) */
+.brand-logo.mono use {
+  fill: currentColor;
 }
 
 .brand-word {
@@ -917,15 +938,17 @@ body {
 
 a.bc-chip.link {
   cursor: pointer;
+  text-decoration: none;
 }
 
-a.bc-chip.link:hover {
+a.bc-chip.link:hover,
+a.bc-chip.link:focus-visible {
   color: rgb(var(--v-theme-on-surface));
   background: rgba(var(--v-theme-on-surface), .13);
 }
 
 .bc-chip.cur {
-  color: rgb(var(--v-theme-secondary));
+  color: rgb(var(--v-theme-secondary-text));
   background: rgba(var(--v-theme-secondary), .14);
 }
 
@@ -939,7 +962,7 @@ a.bc-chip.link:hover {
 }
 
 .refresh-btn:hover .v-icon {
-  color: rgb(var(--v-theme-secondary));
+  color: rgb(var(--v-theme-secondary-text));
 }
 
 .refresh-btn.spin .v-icon {
@@ -997,32 +1020,29 @@ a.bc-chip.link:hover {
   margin-left: 0;
 }
 
-.toast {
-  position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%) translateY(16px);
-  background: var(--ink);
-  color: var(--surface);
-  padding: 11px 18px;
-  border-radius: 12px;
-  font-weight: 700;
-  font-size: 14px;
-  z-index: 60;
-  opacity: 0;
-  transition: .25s;
-  pointer-events: none;
-  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .5);
+
+/* The drawer scrim, narrow windows only (see the media query) */
+.nav-scrim {
+  display: none;
 }
 
-.toast.show {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
-}
-
+/* Keep in step with NARROW_QUERY of composables/useNavDrawer.js */
 @media (max-width: 900px) {
   .sidebar {
     transform: translateX(-100%);
+  }
+
+  .nav-open .sidebar {
+    transform: none;
+    box-shadow: 0 0 40px rgba(0, 0, 0, .35);
+  }
+
+  .nav-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    background: rgba(0, 0, 0, .4);
   }
 
   .bar {

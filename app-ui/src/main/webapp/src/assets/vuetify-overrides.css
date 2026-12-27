@@ -1395,3 +1395,29 @@
     opacity: 0;
   }
 }
+
+/* Text-safe key colours. A theme keeps its brand colours for fills (bg-*); used as text, a tonal or outlined variant
+   or a coloured icon, a key colour takes its per-theme `<key>-text` token, readable at 4.5:1 on the theme surface
+   (plugins/vuetify.js, withTextTokens). In Vuetify's own text-* layer, declared by vuetify/styles, and without
+   !important: these rules beat Vuetify's (higher specificity) and still lose to a plain rule, as Vuetify's did. Component
+   CSS writes `rgb(var(--v-theme-<key>-text, var(--v-theme-<key>)))`. */
+@layer vuetify-utilities.theme-foreground {
+  :root .text-primary {
+    color: rgb(var(--v-theme-primary-text));
+  }
+  :root .text-secondary {
+    color: rgb(var(--v-theme-secondary-text));
+  }
+  :root .text-warning {
+    color: rgb(var(--v-theme-warning-text));
+  }
+  :root .text-error {
+    color: rgb(var(--v-theme-error-text));
+  }
+  :root .text-info {
+    color: rgb(var(--v-theme-info-text));
+  }
+  :root .text-success {
+    color: rgb(var(--v-theme-success-text));
+  }
+}

@@ -1,4 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
@@ -25,6 +26,9 @@ function mountMenu(props = {}) {
 afterEach(() => { mounted?.unmount(); mounted = null })
 
 describe('RowActionsMenu', () => {
+  // The menus read the i18n store for their labels and tooltips
+  beforeEach(() => { setActivePinia(createPinia()) })
+
   it('renders a vertical dots activator with an accessible label', () => {
     const wrapper = mountMenu({ label: 'Row actions' })
     expect(wrapper.html()).toContain('mdi-dots-vertical')
@@ -33,6 +37,15 @@ describe('RowActionsMenu', () => {
     expect(btn.attributes('aria-label')).toBe('Row actions')
     // The `.no-row-edit` marker lets a row-click handler ignore this button.
     expect(btn.classes()).toContain('no-row-edit')
+    // A rich tooltip, never a native title
+    expect(btn.attributes('title')).toBeUndefined()
+    expect(wrapper.findComponent({ name: 'LjTip' }).props()).toMatchObject({ title: 'Row actions', text: 'The actions on this row.' })
+  })
+
+  it('labels the activator "Actions" by default', () => {
+    const wrapper = mountMenu()
+    expect(wrapper.find('button').attributes('aria-label')).toBe('Actions')
+    expect(wrapper.findComponent({ name: 'LjTip' }).props('title')).toBe('Actions')
   })
 
   it('honours a custom activator icon', () => {
@@ -57,8 +70,7 @@ describe('RowActionsMenu', () => {
     expect(parts[0].innerHTML).toContain('mdi-arrow-down')
     expect(parts[1].innerHTML).toContain('mdi-arrow-up')
     // The chip explains itself on hover
-    const tooltip = wrapper.findComponent({ name: 'VTooltip' })
-    expect(tooltip.exists()).toBe(true)
+    const tooltip = wrapper.findAllComponents({ name: 'VTooltip' }).find((tip) => tip.props('text'))
     expect(tooltip.props('text')).toBe('2 inbound, 1 outbound links')
   })
 

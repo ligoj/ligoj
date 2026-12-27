@@ -8,10 +8,10 @@
           icon
           size="small"
           variant="text"
-          aria-label="Table tools"
-          title="Table tools"
+          :aria-label="t('common.tableTools')"
         >
           <v-icon size="small">mdi-dots-vertical</v-icon>
+          <v-tooltip activator="parent" location="top"><LjTip :title="t('common.tableTools')" :text="t('common.tableToolsTip')" /></v-tooltip>
         </v-btn>
       </template>
       <v-list density="compact">
@@ -87,7 +87,9 @@
  * an empty array (the default) to hide that section entirely.
  */
 import { ref } from 'vue'
+import { useI18nStore, LjTip } from '@ligoj/host'
 
+const { t } = useI18nStore()
 defineProps({
   column: { type: Object, default: null },
   loading: { type: Boolean, default: false },

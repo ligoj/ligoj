@@ -17,10 +17,11 @@
  *      delegation node. Component children are slot FUNCTIONS (never
  *      arrays), so a chip's own inner icon is left untouched — only the
  *      chip's own `title:` becomes a tooltip.
- *   2. MULTI-LINE — a `title:` carrying "\n" renders as one row per line,
- *      so a "name / value / meaning" hint reads cleanly. Plugins that used
- *      to hand-build a multi-row `<v-tooltip>` just join their lines with
- *      "\n" now.
+ *   2. RICH — the tooltip renders through LjTip: the first line of the
+ *      `title:` is the bold title, the next "\n" lines the description, so
+ *      `title: 'Refresh\nReload the data shown on this page.'` gives the
+ *      same rich tooltip as a template. Plugins that used to hand-build a
+ *      multi-row `<v-tooltip>` just join their lines with "\n" now.
  *
  * The original `title:` is stripped from the activator clone so the
  * browser doesn't ALSO render its native tooltip on top of the Vuetify
@@ -29,6 +30,7 @@
  */
 import { h, cloneVNode, isVNode } from 'vue'
 import { VTooltip } from 'vuetify/components'
+import LjTip from '../components/LjTip.vue'
 
 export function promoteTitleToTooltip(vnode) {
   // Arrays / Fragments — recurse so a plugin can return a single VNode or
@@ -59,9 +61,11 @@ export function promoteTitleToTooltip(vnode) {
       // native attribute; `...activatorProps` hands VTooltip's hover/focus
       // listeners + ARIA wiring onto the child.
       activator: ({ props: activatorProps }) => cloneVNode(node, { ...activatorProps, title: null }),
-      // One <div> per line so multi-line ("name\nValue\nmeaning") tooltips
-      // read as rows; a single-line title is just one row.
-      default: () => title.split('\n').map((line, i) => h('div', { key: i }, line)),
+      // The first line is the title, the next ones the description.
+      default: () => {
+        const [first, ...rest] = title.split('\n')
+        return h(LjTip, { title: first, text: rest.join('\n') })
+      },
     },
   )
 }

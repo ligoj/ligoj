@@ -52,10 +52,11 @@
               <span class="label">{{ mode === 'reset' ? msg.newPassword : msg.password }}</span>
               <span class="input-wrap">
                 <input v-model="password" :type="showPwd ? 'text' : 'password'" autocomplete="current-password" data-test="password" @input="clearFieldError('password')" />
-                <button type="button" class="toggle" @click="showPwd = !showPwd" :aria-label="showPwd ? 'Hide password' : 'Show password'">
+                <button type="button" class="toggle" @click="showPwd = !showPwd" :aria-label="showPwd ? msg.hidePassword : msg.showPassword" aria-describedby="pwd-tip">
                   <svg class="toggle-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                     <path :d="showPwd ? PATH_EYE_OFF : PATH_EYE" fill="currentColor" />
                   </svg>
+                  <span class="toggle-tip" role="tooltip"><b aria-hidden="true">{{ showPwd ? msg.hidePassword : msg.showPassword }}</b><span id="pwd-tip">{{ showPwd ? msg.hidePasswordTip : msg.showPasswordTip }}</span></span>
                 </button>
               </span>
               <span v-if="mode === 'reset'" class="field-hint">{{ msg.helpPassword }}</span>
@@ -141,6 +142,10 @@ const MESSAGES = {
   fr: {
     username: 'Identifiant',
     password: 'Mot de passe',
+    showPassword: 'Afficher le mot de passe',
+    hidePassword: 'Masquer le mot de passe',
+    showPasswordTip: 'Affiche en clair le mot de passe saisi.',
+    hidePasswordTip: 'Masque à nouveau le mot de passe saisi.',
     newPassword: 'Nouveau mot de passe',
     passwordConfirm: 'Confirmation mot de passe',
     mail: 'Mail',
@@ -184,6 +189,10 @@ const MESSAGES = {
   en: {
     username: 'Username',
     password: 'Password',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
+    showPasswordTip: 'Reveal the typed password.',
+    hidePasswordTip: 'Mask the typed password again.',
     newPassword: 'New password',
     passwordConfirm: 'Confirm password',
     mail: 'Email',
@@ -1010,6 +1019,40 @@ input[readonly] {
 
 .toggle:hover {
   color: var(--accent);
+}
+
+/* Rich tooltip of the reveal toggle: no Vuetify on this page, so a CSS one, shown on hover and keyboard focus */
+.toggle-tip {
+  position: absolute;
+  right: -6px;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: max-content;
+  max-width: 260px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--ink, #1b1d29);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .12s ease .3s;
+}
+
+.toggle-tip b {
+  font-weight: 600;
+}
+
+.toggle:hover .toggle-tip,
+.toggle:focus-visible .toggle-tip {
+  opacity: 1;
 }
 
 .toggle-icon {

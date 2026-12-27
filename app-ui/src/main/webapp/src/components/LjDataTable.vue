@@ -56,6 +56,7 @@
                   <button class="lj-iconbtn" v-bind="act" :aria-label="t('common.tableTools')" @click.stop>
                     <v-progress-circular v-if="exporting || copying" size="15" width="2" indeterminate />
                     <v-icon v-else size="18">mdi-dots-vertical</v-icon>
+                    <v-tooltip activator="parent" location="top"><LjTip :title="t('common.tableTools')" :text="t('common.tableToolsTip')" /></v-tooltip>
                   </button>
                 </template>
                 <div class="lj-popmenu">
@@ -119,8 +120,8 @@
       </span>
       <span class="pg-range">{{ rangeLabel }}</span>
       <span class="pg-nav">
-        <button class="iconbtn" :disabled="page <= 1" :title="t('common.previous')" @click="goTo(page - 1)"><v-icon size="18">mdi-chevron-left</v-icon></button>
-        <button class="iconbtn" :disabled="page >= pageCount" :title="t('common.next')" @click="goTo(page + 1)"><v-icon size="18">mdi-chevron-right</v-icon></button>
+        <button class="iconbtn" :disabled="page <= 1" :aria-label="t('common.previousPage')" @click="goTo(page - 1)"><v-icon size="18">mdi-chevron-left</v-icon><v-tooltip activator="parent" location="top"><LjTip :title="t('common.previousPage')" :text="t('common.previousPageTip')" /></v-tooltip></button>
+        <button class="iconbtn" :disabled="page >= pageCount" :aria-label="t('common.nextPage')" @click="goTo(page + 1)"><v-icon size="18">mdi-chevron-right</v-icon><v-tooltip activator="parent" location="top"><LjTip :title="t('common.nextPage')" :text="t('common.nextPageTip')" /></v-tooltip></button>
       </span>
     </div>
   </div>
@@ -128,7 +129,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, getCurrentInstance, useSlots } from 'vue'
-import { useI18nStore } from '@ligoj/host'
+import { useI18nStore, LjTip } from '@ligoj/host'
 import { buildCsv, buildTsv } from '@/composables/useTableTools.js'
 
 const props = defineProps({

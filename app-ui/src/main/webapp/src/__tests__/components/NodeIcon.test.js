@@ -3,7 +3,14 @@ import { mount } from '@vue/test-utils'
 import { nodeIcon } from '@/components/NodeIcon.vue'
 import NodeIcon from '@/components/NodeIcon.vue'
 import { setActivePinia, createPinia } from 'pinia'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
 import { useAuthStore } from '@/stores/auth.js'
+
+const vuetify = createVuetify({ components })
+// The rich tooltip of the placeholder: never a native title
+const placeholderTip = (w) => w.findComponent({ name: 'LjTip' }).props()
+const MISSING_TIP = { title: 'Plugin unavailable', text: 'Its plug-in is disabled, removed or unavailable.' }
 
 /**
  * The helper returns VNode shapes; for assertions we mount it inside a
@@ -13,7 +20,7 @@ function renderHost(node) {
   return mount({
     props: { n: { type: [Object, String], default: null } },
     render() { return nodeIcon(this.n) },
-  }, { props: { n: node } })
+  }, { props: { n: node }, global: { plugins: [vuetify] } })
 }
 
 describe('nodeIcon() for an unavailable plug-in', () => {
@@ -26,7 +33,9 @@ describe('nodeIcon() for an unavailable plug-in', () => {
     const img = w.find('img')
     expect(img.attributes('src').startsWith('data:image/svg+xml')).toBe(true)
     expect(img.classes()).toContain('missing')
-    expect(img.attributes('title')).toBeTruthy()
+    expect(img.attributes('title')).toBeUndefined()
+    expect(img.attributes('alt')).toBe('Plugin unavailable')
+    expect(placeholderTip(w)).toMatchObject(MISSING_TIP)
   })
 
   it('treats a tool absent from the session plug-ins as unavailable, and a listed one as available', () => {
@@ -56,15 +65,17 @@ describe('nodeIcon()', () => {
 
   it('falls back to .png on svg load error, then to the explicit placeholder', async () => {
     const w = renderHost({ id: 'service:scm:git:server-1' })
+    expect(w.findComponent({ name: 'LjTip' }).exists()).toBe(false)
+    await w.find('img').trigger('error') // svg missing → swap to .png
+    expect(w.find('img').attributes('src')).toMatch(/main\/service\/scm\/git\/img\/git\.png$/)
+    await w.find('img').trigger('error') // png missing too → explicit inline placeholder, never a broken image
     const img = w.find('img')
-    await img.trigger('error') // svg missing → swap to .png
-    expect(img.attributes('src')).toMatch(/main\/service\/scm\/git\/img\/git\.png$/)
-    await img.trigger('error') // png missing too → explicit inline placeholder, never a broken image
     expect(img.attributes('src')).toMatch(/^data:image\/svg\+xml,/)
     expect(img.classes()).toContain('missing')
-    expect(img.attributes('title')).toBe('Plugin unavailable')
+    expect(img.attributes('title')).toBeUndefined()
+    expect(placeholderTip(w)).toMatchObject(MISSING_TIP)
     await img.trigger('error') // placeholder is terminal: no further mutation
-    expect(img.attributes('src')).toMatch(/^data:image\/svg\+xml,/)
+    expect(w.find('img').attributes('src')).toMatch(/^data:image\/svg\+xml,/)
   })
 
   it('renders an explicit mdi-* uiClasses for a service-level node', () => {

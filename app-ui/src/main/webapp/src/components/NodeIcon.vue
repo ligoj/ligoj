@@ -28,9 +28,10 @@
  * time = `/ligoj/`) so the path resolves correctly under the host's
  * deployment regardless of the plugin's own Vite base.
  */
-import { defineComponent, h } from 'vue'
-import { VChip } from 'vuetify/components'
+import { defineComponent, h, ref } from 'vue'
+import { VChip, VTooltip } from 'vuetify/components'
 import { useI18nStore } from '@/stores/i18n.js'
+import LjTip from '@/components/LjTip.vue'
 import { isToolAvailable, toolIconBase } from '@/utils/toolBrand.js'
 
 /**
@@ -78,14 +79,39 @@ function convertFromFontAwesome(uiClasses) {
   return FA_TO_MDI[uiClasses] || uiClasses
 }
 
-/** Localized "plugin unavailable" title, with a plain default when the i18n store is not available. */
-function missingTitle() {
+const MISSING_DEFAULTS = { 'node.iconMissing': 'Plugin unavailable', 'node.iconMissingTip': 'Its plug-in is disabled, removed or unavailable.' }
+
+/** Localized text of the placeholder, with a plain default when the i18n store is not available. */
+function missingText(key) {
   try {
-    const localized = useI18nStore().t('node.iconMissing')
-    if (localized && localized !== 'node.iconMissing') return localized
+    const localized = useI18nStore().t(key)
+    if (localized && localized !== key) return localized
   } catch { /* i18n store unavailable (bare render) — keep the default */ }
-  return 'Plugin unavailable'
+  return MISSING_DEFAULTS[key]
 }
+
+/** The placeholder image, named by its alt and explained by a rich tooltip (never a native title). */
+function missingIcon() {
+  const title = missingText('node.iconMissing')
+  return h(VTooltip, { location: 'top' }, {
+    activator: ({ props }) => h('img', { ...props, src: MISSING_NODE_ICON, alt: title, class: 'tool-icon missing' }),
+    default: () => h(LjTip, { title, text: missingText('node.iconMissingTip') }),
+  })
+}
+
+/**
+ * The icon file of a tool: SVG first, then PNG, then the placeholder when both fail (plug-in unavailable). A
+ * component, so the placeholder and its tooltip are rendered by Vue instead of patched into the DOM.
+ */
+const ToolIcon = defineComponent({
+  name: 'ToolIcon',
+  props: { base: { type: String, required: true } },
+  setup(props) {
+    const ext = ref('svg')
+    const onError = () => { ext.value = ext.value === 'svg' ? 'png' : null }
+    return () => (ext.value ? h('img', { src: `${props.base}.${ext.value}`, alt: '', class: 'tool-icon', onError }) : missingIcon())
+  },
+})
 
 export function nodeIcon(node) {
   const id = (typeof node === 'string' ? node : node?.id) || ''
@@ -98,27 +124,12 @@ export function nodeIcon(node) {
   if (fragments.length >= 3 && !isToolAvailable(node)) {
     // Plug-in disabled, removed or unavailable: its icon file would 404, so nothing is requested and the explicit
     // placeholder is rendered straight away (an inline data URI).
-    return h('img', { src: MISSING_NODE_ICON, alt: '', class: 'tool-icon missing', title: missingTitle() })
+    return missingIcon()
   }
   if (fragments.length >= 3) {
+    // Keyed by the base: another tool restarts at its SVG
     const base = toolIconBase(id)
-    return h('img', {
-      src: `${base}.svg`,
-      alt: '',
-      class: 'tool-icon',
-      onError: (e) => {
-        const el = e.target
-        if (!el.dataset.pngFallback) { el.dataset.pngFallback = '1'; el.src = `${base}.png` }
-        else if (!el.dataset.missing) {
-          // Both SVG and PNG failed (plugin unavailable): replace the broken
-          // image with the explicit placeholder instead of the browser glyph.
-          el.dataset.missing = '1'
-          el.src = MISSING_NODE_ICON
-          el.classList.add('missing')
-          el.title = missingTitle()
-        }
-      },
-    })
+    return h(ToolIcon, { base, key: base })
   }
 
   // Service-level (and other short-id) nodes have no tool icon file, so they
@@ -206,7 +217,7 @@ export default defineComponent({
   display: inline-block;
   padding: 0.05em 0.4em;
   background: rgba(var(--v-theme-primary), 0.15);
-  color: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-primary-text));
   border-radius: var(--lj-radius-sm, 4px);
   font-size: 0.85em;
   font-weight: 500;

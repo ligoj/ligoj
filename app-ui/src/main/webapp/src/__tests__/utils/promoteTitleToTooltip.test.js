@@ -3,11 +3,15 @@ import { h } from 'vue'
 import { promoteTitleToTooltip } from '@/utils/promoteTitleToTooltip.js'
 
 // Decode a promoted node: it's a <v-tooltip> whose activator slot yields
-// the original (title-stripped) VNode and whose default slot yields one
-// <div> per tooltip line.
+// the original (title-stripped) VNode and whose default slot yields a rich
+// tooltip (LjTip): the first line as its title, the next ones as its text.
 const isTooltip = (n) => n?.type?.name === 'VTooltip'
 const activatorOf = (tip) => tip.children.activator({ props: {} })
-const linesOf = (tip) => tip.children.default().map((d) => d.children)
+const tipOf = (tip) => tip.children.default()
+const linesOf = (tip) => {
+  const { title, text } = tipOf(tip).props
+  return [title, ...(text ? text.split('\n') : [])]
+}
 
 describe('promoteTitleToTooltip()', () => {
   it('passes through non-VNodes untouched', () => {
@@ -29,6 +33,7 @@ describe('promoteTitleToTooltip()', () => {
     expect(activator.props.title).toBeNull() // native attribute removed
     expect(String(activator.props.class)).toContain('b')
     expect(linesOf(out)).toEqual(['Hello'])
+    expect(tipOf(out).type.__name).toBe('LjTip')
   })
 
   it('recurses arrays / fragments', () => {
@@ -57,6 +62,16 @@ describe('promoteTitleToTooltip()', () => {
   it('renders a multi-line title as one row per line', () => {
     const out = promoteTitleToTooltip(h('span', { title: 'name\nValue: 5\nmeaning' }, 'x'))
     expect(linesOf(out)).toEqual(['name', 'Value: 5', 'meaning'])
+  })
+
+  it('makes the first line of a multi-line title the bold title of a rich tooltip', () => {
+    const out = promoteTitleToTooltip(h('span', { title: 'Refresh\nReload the data.' }, 'x'))
+    expect(tipOf(out).props).toEqual({ title: 'Refresh', text: 'Reload the data.' })
+  })
+
+  it('makes a one-line title the title alone', () => {
+    const out = promoteTitleToTooltip(h('span', { title: 'Close' }, 'x'))
+    expect(tipOf(out).props).toEqual({ title: 'Close', text: '' })
   })
 
   it('does not recurse into a component\'s slot-function children', () => {

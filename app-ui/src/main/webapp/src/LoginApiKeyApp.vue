@@ -37,10 +37,11 @@
             <span class="label">{{ msg.apiKey }}</span>
             <span class="input-wrap">
               <input v-model="apiKey" :type="showKey ? 'text' : 'password'" name="api-key" autocomplete="current-password" required />
-              <button type="button" class="toggle" @click="showKey = !showKey" :aria-label="showKey ? 'Hide key' : 'Show key'">
+              <button type="button" class="toggle" @click="showKey = !showKey" :aria-label="showKey ? msg.hideKey : msg.showKey" aria-describedby="key-tip">
                 <svg class="toggle-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                   <path :d="showKey ? PATH_EYE_OFF : PATH_EYE" fill="currentColor" />
                 </svg>
+                <span class="toggle-tip" role="tooltip"><b aria-hidden="true">{{ showKey ? msg.hideKey : msg.showKey }}</b><span id="key-tip">{{ showKey ? msg.hideKeyTip : msg.showKeyTip }}</span></span>
               </button>
             </span>
           </label>
@@ -93,6 +94,10 @@ const MESSAGES = {
     title: 'Connexion par clé API',
     apiUser: 'Utilisateur API',
     apiKey: 'Clé API',
+    showKey: 'Afficher la clé',
+    hideKey: 'Masquer la clé',
+    showKeyTip: 'Affiche en clair la clé API saisie.',
+    hideKeyTip: 'Masque à nouveau la clé API saisie.',
     submit: 'Se connecter',
     back: '← Connexion classique',
   },
@@ -100,6 +105,10 @@ const MESSAGES = {
     title: 'API key login',
     apiUser: 'API user',
     apiKey: 'API key',
+    showKey: 'Show the key',
+    hideKey: 'Hide the key',
+    showKeyTip: 'Reveal the typed API key.',
+    hideKeyTip: 'Mask the typed API key again.',
     submit: 'Sign in',
     back: '← Standard sign-in',
   },
@@ -271,6 +280,40 @@ input:focus {
 
 .toggle:hover {
   color: #1a237e;
+}
+
+/* Rich tooltip of the reveal toggle: no Vuetify on this page, so a CSS one, shown on hover and keyboard focus */
+.toggle-tip {
+  position: absolute;
+  right: -6px;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: max-content;
+  max-width: 260px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--ink, #1b1d29);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .12s ease .3s;
+}
+
+.toggle-tip b {
+  font-weight: 600;
+}
+
+.toggle:hover .toggle-tip,
+.toggle:focus-visible .toggle-tip {
+  opacity: 1;
 }
 
 .toggle-icon {

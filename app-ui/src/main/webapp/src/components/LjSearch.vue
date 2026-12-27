@@ -29,12 +29,13 @@
     />
     <button v-if="clearable && modelValue" class="search-x" :aria-label="clearLabel" @click.prevent="clear">
       <v-icon size="15">mdi-close</v-icon>
+      <v-tooltip activator="parent" location="top"><LjTip :title="clearLabel" :text="t('common.clearSearchTip')" /></v-tooltip>
     </button>
   </label>
 </template>
 
 <script setup>
-import { useI18nStore } from '@ligoj/host'
+import { useI18nStore, LjTip } from '@ligoj/host'
 import { uniqueFieldName } from '@/composables/antiAutofill.js'
 
 defineProps({
@@ -44,7 +45,7 @@ defineProps({
 })
 const emit = defineEmits(['update:modelValue', 'input'])
 const { t } = useI18nStore()
-const clearLabel = t('common.cancel')
+const clearLabel = t('common.clearSearch')
 // Unique per instance and per page load: browsers key their form history on the name
 const fieldName = uniqueFieldName('lj-search')
 

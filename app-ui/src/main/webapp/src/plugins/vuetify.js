@@ -25,6 +25,7 @@ import '@fontsource/roboto/latin-700.css'
 // Project-wide Vuetify CSS tweaks (imported after `vuetify/styles` so
 // our rules win the cascade).
 import '@/assets/vuetify-overrides.css'
+import { textSafe, contrastRatio } from '@/utils/contrast.js'
 
 /* -----------------------------------------------------------------------
  * Theme catalog
@@ -222,7 +223,21 @@ const ligojClassic = {
   },
 }
 
-const themes = {
+/** The key colours a text, a tonal chip or a coloured icon may take. */
+const TEXT_KEYS = ['primary', 'secondary', 'warning', 'error', 'info', 'success']
+
+/**
+ * Add the `<key>-text` token of each key colour: the readable variant on the theme surface and background (4.5:1),
+ * the brand colour itself when it already is. The fills keep the brand colour; the `text-<key>` utilities (tonal and
+ * outlined variants, coloured icons) take the token, see assets/vuetify-overrides.css.
+ */
+function withTextTokens(theme) {
+  const grounds = [theme.colors.surface, theme.colors.background]
+  const tokens = Object.fromEntries(TEXT_KEYS.map((key) => [`${key}-text`, textSafe(theme.colors[key], grounds, theme.dark)]))
+  return { ...theme, colors: { ...theme.colors, ...tokens } }
+}
+
+export const themes = Object.fromEntries(Object.entries({
   ligojLight,
   ligojDark,
   ligojClassic,
@@ -234,7 +249,20 @@ const themes = {
   oneDark,
   md3Light,
   md3Dark,
-}
+}).map(([name, theme]) => [name, withTextTokens(theme)]))
+
+/**
+ * The ground of the sidebar logo for a theme: the top of the primary gradient (App.vue `.sidebar`), but the fixed
+ * colour of the Material 3 and Reforged styles, the only styles of their palettes.
+ */
+const FIXED_SIDEBARS = { md3Light: '#211f26', md3Dark: '#211f26', ligojClassic: '#3f51b5' }
+export const SIDEBAR_GROUND = (name) => FIXED_SIDEBARS[name] ?? themes[name].colors.primary
+
+/** The logo pieces that carry its shape: the tall blue one and the orange ones. The dark bottom bar is decoration. */
+const LOGO_SHAPE = ['#4589ca', '#ff6900']
+
+/** The themes drawing the logo in one colour, the sidebar's text colour: a shape piece is under 3:1 on the sidebar. */
+export const MONO_LOGO = new Set(Object.keys(themes).filter((name) => LOGO_SHAPE.some((piece) => contrastRatio(piece, SIDEBAR_GROUND(name)) < 3)))
 
 /**
  * Public theme catalog — a UI-friendly array used by Settings/Profile
@@ -305,6 +333,11 @@ const PRESET_TO_THEME = {
 export default createVuetify({
   components,
   directives,
+  // Rich tooltips (LjTip): open after a short hover, so moving across a row of icons does not flash them, and wrap
+  // at a readable width. A tooltip setting its own max-width keeps it.
+  defaults: {
+    VTooltip: { openDelay: 400, maxWidth: 320 },
+  },
   theme: {
     defaultTheme: detectTheme(),
     themes,

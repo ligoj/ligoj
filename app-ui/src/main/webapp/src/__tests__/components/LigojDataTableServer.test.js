@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
@@ -33,6 +34,9 @@ function mountServer(props = {}) {
 }
 
 describe('LigojDataTableServer', () => {
+  // The menus read the i18n store for their labels and tooltips
+  beforeEach(() => { setActivePinia(createPinia()) })
+
   it('renders v-data-table-server with the tools menu', () => {
     const wrapper = mountServer()
     // v-data-table-server extends v-table so the base class still applies.

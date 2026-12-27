@@ -724,7 +724,7 @@ onBeforeUnmount(() => { if (typeof document !== 'undefined') document.removeEven
 .mfa-setup-loading { display: grid; place-items: center; padding: 24px; }
 /* Role chips placed on a plain card (not on the coloured hero, where the white tint of `.rolechip`
    works): a tonal primary chip with the style's border, readable on every surface (Solarized Press included). */
-.rolechip--tonal { background: rgba(var(--v-theme-primary), .14); color: rgb(var(--v-theme-primary)); border: var(--border-w) var(--lj-border-style, solid) rgba(var(--v-theme-primary), .45); }
+.rolechip--tonal { background: rgba(var(--v-theme-primary), .14); color: rgb(var(--v-theme-primary-text)); border: var(--border-w) var(--lj-border-style, solid) rgba(var(--v-theme-primary), .45); }
 .mfa-default { margin-left: 8px; font-size: 10.5px; vertical-align: middle; }
 .mfa-methods { display: grid; gap: 10px; }
 .mfa-method { display: flex; align-items: center; gap: 14px; text-align: left; padding: 12px 14px; border: var(--border-w) var(--lj-border-style, solid) var(--border-c); border-radius: var(--radius); background: var(--surface); color: inherit; cursor: pointer; font: inherit; }
@@ -870,7 +870,7 @@ onBeforeUnmount(() => { if (typeof document !== 'undefined') document.removeEven
 }
 
 .token--regex {
-  color: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-primary-text));
   font-weight: 600;
 }
 
