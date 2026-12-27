@@ -155,7 +155,14 @@ export const useAuthStore = defineStore('auth', () => {
     })
   }
 
+  /**
+   * HTTP methods the API refuses while the browser runs as another user, set by the run-as store: the actions using
+   * them are not offered, whatever the authorizations.
+   */
+  const restrictedMethods = ref([])
+
   function isAllowedApi(url, method = 'GET') {
+    if (restrictedMethods.value.includes(String(method).toUpperCase())) return false
     if (isAdmin.value) return true
     return apiAuthorizations.value.some(auth => {
       const pattern = typeof auth === 'string' ? auth : auth.pattern
@@ -369,7 +376,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated, userName, userDetails, displayName, roles, isAdmin,
     uiAuthorizations, apiAuthorizations, appSettings, userSettings, globalTools, sessionWarnings,
     navItems,
-    isAllowed, isAllowedApi,
+    isAllowed, isAllowedApi, restrictedMethods,
     fetchSession, logout, redirectToLogin, lastSessionStatus, needsOAuthRedirect,
     consumeReturnRoute,
     authPromptOpen, openAuthPrompt, closeAuthPrompt,

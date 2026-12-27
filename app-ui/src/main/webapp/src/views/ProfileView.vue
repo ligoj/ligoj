@@ -142,6 +142,11 @@
               <button type="button" class="text-info verify-link" @click="openVerify">
                 <span class="v"><v-icon size="small">mdi-shield-search</v-icon>{{ t('profile.apiVerify') }}</span>
               </button>
+              <!-- Browser run-as: an administrator the run-as policy allows acts as another user for a limited time -->
+              <button v-if="runAs.available" type="button" class="text-info verify-link run-as-open" @click="runAsOpen = true">
+                <span class="v"><v-icon size="small">mdi-account-switch</v-icon>{{ t('runAs.short') }}</span>
+                <v-tooltip activator="parent" location="top">{{ t('runAs.open') }}</v-tooltip>
+              </button>
             </div>
           </div>
           <LjSegmented v-model="permTab" :options="permTabs" class="perm-tabs" />
@@ -249,6 +254,7 @@
     <!-- Shared API access verification dialog (host ApiVerifyDialog),
          audited against the CURRENT session (admin bypass applies). -->
     <ApiVerifyDialog v-model="verifyOpen" :authorizations="auth.apiAuthorizations" :admin="auth.isAdmin" />
+    <RunAsDialog v-if="runAs.available" v-model="runAsOpen" />
   </div>
 </template>
 
@@ -258,7 +264,9 @@ import { useTheme } from 'vuetify'
 import { useAuthStore } from '@/stores/auth.js'
 import { useI18nStore } from '@/stores/i18n.js'
 import { useAppStore } from '@/stores/app.js'
+import { useRunAsStore } from '@/stores/runAs.js'
 import ApiVerifyDialog from '@/components/ApiVerifyDialog.vue'
+import RunAsDialog from '@/components/RunAsDialog.vue'
 import LjSegmented from '@/components/LjSegmented.vue'
 import LjDialog from '@/components/LjDialog.vue'
 import LjButton from '@/components/LjButton.vue'
@@ -320,6 +328,10 @@ function apiTokens(pattern) {
 /* --- API access verification (shared ApiVerifyDialog) --- */
 const verifyOpen = ref(false)
 function openVerify() { verifyOpen.value = true }
+
+/* --- Browser run-as, started from the permissions card --- */
+const runAs = useRunAsStore()
+const runAsOpen = ref(false)
 
 /* --- permissions tabs --- */
 const permTab = ref('ui')

@@ -15,6 +15,7 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+import org.slf4j.LoggerFactory;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.ee11.proxy.AsyncMiddleManServlet;
@@ -27,10 +28,12 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.security.Principal;
 import java.util.*;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Reverse proxy for business server.
@@ -42,7 +45,12 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 	 * Header forwarded to back-end and containing the principal username or declared API user that will be checked on
 	 * the other side.
 	 */
-	private static final String HEADER_USER = "SM_UniversalID".toUpperCase();
+	static final String HEADER_USER = "SM_UniversalID".toUpperCase();
+
+	/**
+	 * API request header asking for the roles stored in the database only.
+	 */
+	private static final String LOCAL_ROLES_HEADER = "x-api-local-roles";
 
 	private static final String COOKIE_JEE = "JSessionID".toUpperCase();
 
@@ -85,6 +93,21 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 	 * Request path of the bench, after the context path.
 	 */
 	private static final String BENCH_PATH = "/rest/system/bench/";
+
+	/**
+	 * Header carrying the UI security facts to the API, on the score path only.
+	 */
+	static final String UI_FACTS = "X-Ligoj-Ui-Facts";
+
+	/**
+	 * Security score path, relative to the context.
+	 */
+	static final String SCORE_PATH = "/rest/system/security/score";
+
+	/**
+	 * UI security facts known at startup, <code>null</code> when not sent by this proxy.
+	 */
+	private String uiFacts; // NOSONAR - Initialized once, from #init()
 
 	/**
 	 * Target backend's endpoint.
@@ -147,6 +170,7 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 	@Override
 	protected void addProxyHeaders(final HttpServletRequest clientRequest, final Request proxyRequest) {
 		super.addProxyHeaders(clientRequest, proxyRequest);
+		addUiFacts(clientRequest, proxyRequest);
 		var principal = clientRequest.getUserPrincipal();
 		if (principal == null) {
 			// Forward API user, if defined.
@@ -159,13 +183,15 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 				addHeader(proxyRequest, apiKeyHeader, apiKey);
 			}
 		} else {
-			// Custom username attribute handling
-			final var username = principal instanceof OAuth2AuthenticationToken oauth2authenticationtoken
-					? oauth2authenticationtoken.getPrincipal().getAttribute(usernameOAuth2Attribute).toString()
-					: principal.getName();
-
-			// Stateful authenticated user
-			addHeader(proxyRequest, HEADER_USER, username);
+			final var runAs = RunAs.active(clientRequest);
+			if (runAs == null) {
+				// Stateful authenticated user
+				addHeader(proxyRequest, HEADER_USER, toUsername(principal, usernameOAuth2Attribute));
+			} else {
+				// Run-as granted in this session: the API authorizes the administrator, then acts as the user
+				addHeader(proxyRequest, HEADER_USER, runAs.user());
+				addHeader(proxyRequest, RunAs.VIA_USER_HEADER, runAs.by());
+			}
 			addHeader(proxyRequest, "SM_SESSIONID", clientRequest.getSession(false).getId());
 		}
 
@@ -179,9 +205,71 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 		}
 	}
 
+	/**
+	 * Never forward the UI facts sent by a client, and add the real ones on the score path only.
+	 */
+	private void addUiFacts(final HttpServletRequest clientRequest, final Request proxyRequest) {
+		proxyRequest.headers(headers -> headers.remove(UI_FACTS));
+		if (uiFacts != null
+				&& SCORE_PATH.equals(Strings.CS.removeStart(clientRequest.getRequestURI(), clientRequest.getContextPath()))) {
+			final var debug = LoggerFactory.getLogger("org.springframework.security").isDebugEnabled()
+					|| LoggerFactory.getLogger("org.ligoj.app.http.security").isDebugEnabled()
+					|| LoggerFactory.getLogger("org.eclipse.jetty.server.HttpChannel").isDebugEnabled();
+			addHeader(proxyRequest, UI_FACTS, uiFacts + ";scheme=" + (clientRequest.isSecure() ? "https" : "http")
+					+ ";client=" + (UiSecurityFacts.isLoopback(clientRequest.getRemoteAddr()) ? "loopback" : "remote")
+					+ ";debug=" + debug + ";root=" + "root".equals(System.getProperty("user.name")));
+		}
+	}
+
+	/**
+	 * Return the user name the API knows the authenticated user by.
+	 *
+	 * @param principal The authenticated user.
+	 * @param attribute The OAuth2 attribute holding the user name.
+	 * @return The user name.
+	 */
+	static String toUsername(final Principal principal, final String attribute) {
+		return principal instanceof OAuth2AuthenticationToken token ? token.getPrincipal().getAttribute(attribute).toString()
+				: principal.getName();
+	}
+
+	/**
+	 * Indicate the request authenticates with an API key and an API user, without a session.
+	 */
+	private boolean isApiKeyRequest(final HttpServletRequest request) {
+		return request.getUserPrincipal() == null
+				&& StringUtils.isNotBlank(getIdData(request, apiUserParameter, apiUserHeader))
+				&& StringUtils.isNotBlank(getIdData(request, apiKeyParameter, apiKeyHeader));
+	}
+
 	private String getIdData(final HttpServletRequest req, final String parameter, final String header) {
 		return ObjectUtils.getIfNull(StringUtils.trimToNull(req.getParameter(parameter)),
 				StringUtils.trimToNull(req.getHeader(header)));
+	}
+
+	/**
+	 * Refuse the request of a tab showing another identity than the run-as of the session: a stale tab never acts as
+	 * the wrong user. The front end sends the end of the run-as its tab shows, or {@link RunAs#NONE}; a request without
+	 * it, such as an API key one, is not checked.
+	 */
+	@Override
+	protected void service(final HttpServletRequest clientRequest, final HttpServletResponse proxyResponse)
+			throws ServletException, IOException {
+		final var expect = clientRequest.getHeader(RunAs.EXPECT_HEADER);
+		if (expect != null) {
+			final var runAs = RunAs.active(clientRequest);
+			if (!expect.equals(runAs == null ? RunAs.NONE : String.valueOf(runAs.expires()))) {
+				proxyResponse.setStatus(HttpServletResponse.SC_CONFLICT);
+				if (runAs != null) {
+					proxyResponse.setHeader(RunAs.HEADER, String.valueOf(runAs.expires()));
+				}
+				proxyResponse.setContentType("application/json");
+				proxyResponse.setCharacterEncoding(StandardCharsets.UTF_8.name());
+				proxyResponse.getWriter().write("{\"code\":\"run-as-changed\"}");
+				return;
+			}
+		}
+		super.service(clientRequest, proxyResponse);
 	}
 
 	@Override
@@ -261,6 +349,7 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 		this.prefix = getServletContext().getContextPath() + StringUtils.trimToEmpty(config.getInitParameter("prefix"));
 
 		this.usernameOAuth2Attribute = config.getInitParameter("usernameOAuth2Attribute");
+		this.uiFacts = StringUtils.trimToNull(config.getInitParameter("uiFacts"));
 
 		// Read API configuration
 		this.proxyTo = getRequiredInitParameter("proxyTo");
@@ -406,6 +495,10 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 		}
 		proxyResponse.addHeader("Access-Control-Allow-Origin", corsOrigin);
 		proxyResponse.addHeader("Vary", corsVary);
+		final var runAs = RunAs.active(clientRequest);
+		if (runAs != null) {
+			proxyResponse.addHeader(RunAs.HEADER, String.valueOf(runAs.expires()));
+		}
 		if (clientRequest.getAttribute(BENCH_START) instanceof Long start) {
 			// Bench only: time from the proxy receiving the request to receiving the API response headers
 			proxyResponse.addHeader("Server-Timing",
@@ -441,9 +534,16 @@ public class BackendProxyServlet extends AsyncMiddleManServlet {
 		// Drop cookie headers forward from FRONT to BACK by default, only filtered ones will be added
 		ignoreRequestHeader.add(HEADER_COOKIE);
 
-		ignoreRequestHeader.add(HEADER_USER);
-		ignoreRequestHeader.add(apiKeyHeader);
-		ignoreRequestHeader.add(apiUserHeader);
+		// Jetty compares the lower-case client header names: a forged principal header would reach the API first
+		Stream.of(HEADER_USER, apiKeyHeader, apiUserHeader).filter(Objects::nonNull).map(h -> h.toLowerCase(Locale.ROOT))
+				.forEach(ignoreRequestHeader::add);
+
+		// Only an API key request may send the run-as headers, the API checks the key against the administrator. The
+		// UI adds them to a browser request, from the run-as granted in its session.
+		if (!isApiKeyRequest(clientRequest)) {
+			ignoreRequestHeader.add(RunAs.VIA_USER_HEADER);
+			ignoreRequestHeader.add(LOCAL_ROLES_HEADER);
+		}
 		return ignoreRequestHeader;
 	}
 }

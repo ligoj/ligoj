@@ -14,6 +14,9 @@ import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.config.Configurator;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,9 +30,12 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.Collections;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
@@ -236,7 +242,13 @@ class HtmlProxyFilterTest {
 		}
 
 		private void setupRedirection(final String prefix, final String proxyTo) throws ServletException {
+			setupRedirection(prefix, proxyTo, null);
+		}
+
+		private void setupRedirection(final String prefix, final String proxyTo, final String uiFacts)
+				throws ServletException {
 			final var servletConfig = mock(ServletConfig.class);
+			when(servletConfig.getInitParameter("uiFacts")).thenReturn(uiFacts);
 			when(servletConfig.getServletName()).thenReturn("a");
 			when(servletContext.getContextPath()).thenReturn("context");
 			when(servletConfig.getServletContext()).thenReturn(servletContext);
@@ -679,6 +691,344 @@ class HtmlProxyFilterTest {
 			when(response.getHeaders()).thenReturn(HttpFields.build());
 			servlet.onServerResponseHeaders(request, proxyResponse, response);
 			verify(proxyResponse, never()).addHeader("Content-Type", "text/html");
+		}
+
+		private static final String STATIC_FACTS = "mode=Rest;preauth=false;mfa=true;endpoint=https;cookie=true";
+
+		/**
+		 * A proxy request whose headers are real, pre-filled with the client headers as Jetty copies them.
+		 */
+		@SuppressWarnings("unchecked")
+		private Request realRequest(final HttpServletRequest request, final HttpFields.Mutable fields,
+				final String uri) {
+			final var exchange = mock(Request.class);
+			when(exchange.getAttributes()).thenReturn(Map.of("org.eclipse.jetty.proxy.clientRequest", request));
+			when(exchange.getHeaders()).thenReturn(fields);
+			when(exchange.headers(any(Consumer.class))).thenAnswer(invocation -> {
+				((Consumer<HttpFields.Mutable>) invocation.getArgument(0)).accept(fields);
+				return exchange;
+			});
+			when(request.getProtocol()).thenReturn("HTTP/1.1");
+			when(request.getRequestURI()).thenReturn(uri);
+			when(request.getContextPath()).thenReturn("/ligoj");
+			return exchange;
+		}
+
+		private HttpFields.Mutable forged() {
+			final var fields = HttpFields.build();
+			fields.add(BackendProxyServlet.UI_FACTS, "mode=Trusted;forged=true");
+			return fields;
+		}
+
+		private String rootFact() {
+			return ";root=" + "root".equals(System.getProperty("user.name"));
+		}
+
+		@Test
+		void uiFactsOnScorePath() throws ServletException {
+			setupRedirection("/rest", "http://proxified:1/endpoint", STATIC_FACTS);
+			final var request = mock(HttpServletRequest.class);
+			when(request.isSecure()).thenReturn(true);
+			when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+			final var fields = HttpFields.build();
+			final var levels = saveLevels();
+			try {
+				Configurator.setLevel("org.springframework.security", Level.INFO);
+				Configurator.setLevel("org.ligoj.app.http.security", Level.INFO);
+				servlet.addProxyHeaders(request, realRequest(request, fields, "/ligoj/rest/system/security/score"));
+				Assertions.assertEquals(STATIC_FACTS + ";scheme=https;client=loopback;debug=false" + rootFact(),
+						fields.get(BackendProxyServlet.UI_FACTS));
+
+				// Remote client over plain HTTP, with UI security logs at debug level
+				Configurator.setLevel("org.ligoj.app.http.security", Level.DEBUG);
+				final var remote = mock(HttpServletRequest.class);
+				when(remote.getRemoteAddr()).thenReturn("10.0.0.1");
+				final var remoteFields = HttpFields.build();
+				servlet.addProxyHeaders(remote, realRequest(remote, remoteFields, "/ligoj/rest/system/security/score"));
+				Assertions.assertEquals(STATIC_FACTS + ";scheme=http;client=remote;debug=true" + rootFact(),
+						remoteFields.get(BackendProxyServlet.UI_FACTS));
+
+				Configurator.setLevel("org.ligoj.app.http.security", Level.INFO);
+				Configurator.setLevel("org.springframework.security", Level.DEBUG);
+				final var springFields = HttpFields.build();
+				servlet.addProxyHeaders(remote, realRequest(remote, springFields, "/ligoj/rest/system/security/score"));
+				Assertions.assertTrue(springFields.get(BackendProxyServlet.UI_FACTS).contains(";debug=true;"));
+
+				// Jetty HTTP traces hold the headers, cookies included
+				Configurator.setLevel("org.springframework.security", Level.INFO);
+				Configurator.setLevel("org.eclipse.jetty.server.HttpChannel", Level.DEBUG);
+				final var httpFields = HttpFields.build();
+				servlet.addProxyHeaders(remote, realRequest(remote, httpFields, "/ligoj/rest/system/security/score"));
+				Assertions.assertTrue(httpFields.get(BackendProxyServlet.UI_FACTS).contains(";debug=true;"));
+			} finally {
+				restoreLevels(levels);
+			}
+		}
+
+		private Level[] saveLevels() {
+			return new Level[] { LogManager.getLogger("org.springframework.security").getLevel(),
+					LogManager.getLogger("org.ligoj.app.http.security").getLevel(),
+					LogManager.getLogger("org.eclipse.jetty.server.HttpChannel").getLevel() };
+		}
+
+		private void restoreLevels(final Level[] levels) {
+			Configurator.setLevel("org.springframework.security", levels[0]);
+			Configurator.setLevel("org.ligoj.app.http.security", levels[1]);
+			Configurator.setLevel("org.eclipse.jetty.server.HttpChannel", levels[2]);
+		}
+
+		@Test
+		void uiFactsStripped() throws ServletException {
+			setupRedirection("/rest", "http://proxified:1/endpoint", STATIC_FACTS);
+			final var request = mock(HttpServletRequest.class);
+			final var fields = forged();
+			servlet.addProxyHeaders(request, realRequest(request, fields, "/ligoj/rest/system/plugin"));
+			Assertions.assertNull(fields.get(BackendProxyServlet.UI_FACTS));
+		}
+
+		@Test
+		void uiFactsForgedOnScorePath() throws ServletException {
+			setupRedirection("/rest", "http://proxified:1/endpoint", STATIC_FACTS);
+			final var request = mock(HttpServletRequest.class);
+			when(request.getRemoteAddr()).thenReturn("10.0.0.1");
+			final var fields = forged();
+			servlet.addProxyHeaders(request, realRequest(request, fields, "/ligoj/rest/system/security/score"));
+			Assertions.assertEquals(1, fields.getValuesList(BackendProxyServlet.UI_FACTS).size());
+			Assertions.assertTrue(fields.get(BackendProxyServlet.UI_FACTS).startsWith(STATIC_FACTS + ";scheme=http;"));
+		}
+
+		/**
+		 * A logged-in user forging the principal header: Jetty copies the client headers, comparing their lower-case
+		 * names against the ignored ones, then the real user is added.
+		 */
+		@Test
+		void principalHeaderForged() throws Exception {
+			setupRedirection("/rest", "http://proxified:1/endpoint");
+			final var request = mock(HttpServletRequest.class);
+			final var principal = mock(Principal.class);
+			when(principal.getName()).thenReturn("jdoe");
+			when(request.getUserPrincipal()).thenReturn(principal);
+			final var session = mock(HttpSession.class);
+			when(session.getId()).thenReturn("session-id");
+			when(request.getSession(false)).thenReturn(session);
+			final var client = Map.of("SM_UniversalID", List.of("admin"), "X-API-KEY", List.of("forged-key"),
+					"X-Api-User", List.of("admin"), "Accept", List.of("application/json"));
+			when(request.getHeaderNames()).thenAnswer(i -> Collections.enumeration(client.keySet()));
+			when(request.getHeaders(org.mockito.ArgumentMatchers.anyString())).thenAnswer(i -> Collections.enumeration(
+					client.entrySet().stream().filter(e -> e.getKey().equalsIgnoreCase(i.getArgument(0)))
+							.flatMap(e -> e.getValue().stream()).toList()));
+			final var fields = HttpFields.build();
+			final var proxyRequest = realRequest(request, fields, "/ligoj/rest/system/user");
+			org.apache.commons.lang3.reflect.MethodUtils.invokeMethod(servlet, true, "copyRequestHeaders",
+					new Object[] { request, proxyRequest }, new Class<?>[] { HttpServletRequest.class, Request.class });
+			servlet.addProxyHeaders(request, proxyRequest);
+			Assertions.assertEquals(List.of("jdoe"), fields.getValuesList("SM_UNIVERSALID"));
+			Assertions.assertNull(fields.get("x-api-key"));
+			Assertions.assertNull(fields.get("x-api-user"));
+			Assertions.assertEquals("application/json", fields.get("Accept"));
+		}
+
+		private HttpServletRequest clientRequest(final Principal principal, final HttpSession session,
+				final Map<String, List<String>> client) {
+			final var request = mock(HttpServletRequest.class);
+			when(request.getUserPrincipal()).thenReturn(principal);
+			when(request.getSession(false)).thenReturn(session);
+			when(request.getHeaderNames()).thenAnswer(i -> Collections.enumeration(client.keySet()));
+			when(request.getHeaders(org.mockito.ArgumentMatchers.anyString())).thenAnswer(i -> Collections.enumeration(
+					client.entrySet().stream().filter(e -> e.getKey().equalsIgnoreCase(i.getArgument(0)))
+							.flatMap(e -> e.getValue().stream()).toList()));
+			when(request.getHeader(org.mockito.ArgumentMatchers.anyString())).thenAnswer(i -> client.entrySet().stream()
+					.filter(e -> e.getKey().equalsIgnoreCase(i.getArgument(0))).map(e -> e.getValue().getFirst())
+					.findFirst().orElse(null));
+			return request;
+		}
+
+		private HttpFields.Mutable proxy(final HttpServletRequest request) throws Exception {
+			final var fields = HttpFields.build();
+			final var proxyRequest = realRequest(request, fields, "/ligoj/rest/project");
+			org.apache.commons.lang3.reflect.MethodUtils.invokeMethod(servlet, true, "copyRequestHeaders",
+					new Object[] { request, proxyRequest }, new Class<?>[] { HttpServletRequest.class, Request.class });
+			servlet.addProxyHeaders(request, proxyRequest);
+			return fields;
+		}
+
+		private HttpSession session(final RunAs runAs) {
+			final var session = mock(HttpSession.class);
+			when(session.getId()).thenReturn("session-id");
+			when(session.getAttribute(RunAs.SESSION_ATTRIBUTE)).thenReturn(runAs);
+			return session;
+		}
+
+		private Principal principal(final String name) {
+			final var principal = mock(Principal.class);
+			when(principal.getName()).thenReturn(name);
+			return principal;
+		}
+
+		private static final Map<String, List<String>> FORGED_RUN_AS = Map.of("X-Api-Via-User", List.of("admin"),
+				"X-API-Local-Roles", List.of("true"), "Accept", List.of("application/json"));
+
+		/**
+		 * A browser session cannot send the run-as headers: only the UI adds them, from the run-as granted in the
+		 * session.
+		 */
+		@Test
+		void runAsHeadersForgedBySession() throws Exception {
+			setupRedirection("/rest", "http://proxified:1/endpoint");
+			final var fields = proxy(clientRequest(principal("jdoe"), session(null), FORGED_RUN_AS));
+			Assertions.assertEquals(List.of("jdoe"), fields.getValuesList("SM_UNIVERSALID"));
+			Assertions.assertNull(fields.get("x-api-via-user"));
+			Assertions.assertNull(fields.get("x-api-local-roles"));
+			Assertions.assertEquals("application/json", fields.get("Accept"));
+		}
+
+		/**
+		 * Without an API key, an anonymous request cannot send the run-as headers either.
+		 */
+		@Test
+		void runAsHeadersForgedAnonymous() throws Exception {
+			setupRedirection("/rest", "http://proxified:1/endpoint");
+			final var client = new HashMap<>(FORGED_RUN_AS);
+			client.put("X-Api-User", List.of("alice"));
+			final var fields = proxy(clientRequest(null, null, client));
+			Assertions.assertNull(fields.get("x-api-via-user"));
+			Assertions.assertNull(fields.get("x-api-local-roles"));
+		}
+
+		/**
+		 * An API key request keeps the run-as headers: the API checks the key against the administrator.
+		 */
+		@Test
+		void runAsHeadersApiKey() throws Exception {
+			setupRedirection("/rest", "http://proxified:1/endpoint");
+			final var client = new HashMap<>(FORGED_RUN_AS);
+			client.put("X-Api-User", List.of("alice"));
+			client.put("X-Api-Key", List.of("key"));
+			final var fields = proxy(clientRequest(null, null, client));
+			Assertions.assertEquals("admin", fields.get("x-api-via-user"));
+			Assertions.assertEquals("true", fields.get("x-api-local-roles"));
+			Assertions.assertEquals(List.of("alice"), fields.getValuesList("SM_UNIVERSALID"));
+			Assertions.assertEquals(List.of("key"), fields.getValuesList("x-api-key"));
+		}
+
+		/**
+		 * During a run-as granted in the session, the requests run as the target user, via the administrator.
+		 */
+		@Test
+		void runAsActive() throws Exception {
+			setupRedirection("/rest", "http://proxified:1/endpoint");
+			final var runAs = new RunAs("alice", "admin-id", System.currentTimeMillis() + 60_000, List.of("DELETE"));
+			final var fields = proxy(clientRequest(principal("admin"), session(runAs), FORGED_RUN_AS));
+			Assertions.assertEquals(List.of("alice"), fields.getValuesList("SM_UNIVERSALID"));
+			Assertions.assertEquals(List.of("admin-id"), fields.getValuesList("x-api-via-user"));
+			Assertions.assertNull(fields.get("x-api-local-roles"));
+			Assertions.assertEquals("session-id", fields.get("SM_SESSIONID"));
+		}
+
+		/**
+		 * An expired run-as is removed from the session: the administrator acts as self again.
+		 */
+		@Test
+		void runAsExpired() throws Exception {
+			setupRedirection("/rest", "http://proxified:1/endpoint");
+			final var session = session(new RunAs("alice", "admin", System.currentTimeMillis() - 1, List.of()));
+			final var fields = proxy(clientRequest(principal("admin"), session, Map.of()));
+			Assertions.assertEquals(List.of("admin"), fields.getValuesList("SM_UNIVERSALID"));
+			Assertions.assertNull(fields.get("x-api-via-user"));
+			verify(session).removeAttribute(RunAs.SESSION_ATTRIBUTE);
+		}
+
+		@Test
+		void runAsResponseHeader() {
+			final var expires = System.currentTimeMillis() + 60_000;
+			final var request = clientRequest(principal("admin"),
+					session(new RunAs("alice", "admin", expires, List.of())), Map.of());
+			final var proxyResponse = mock(HttpServletResponse.class);
+			final var response = mock(Response.class);
+			when(response.getHeaders()).thenReturn(HttpFields.build());
+			servlet.onServerResponseHeaders(request, proxyResponse, response);
+			verify(proxyResponse).addHeader(RunAs.HEADER, String.valueOf(expires));
+		}
+
+		@Test
+		void runAsNoResponseHeader() {
+			final var request = clientRequest(principal("admin"), session(null), Map.of());
+			final var proxyResponse = mock(HttpServletResponse.class);
+			final var response = mock(Response.class);
+			when(response.getHeaders()).thenReturn(HttpFields.build());
+			servlet.onServerResponseHeaders(request, proxyResponse, response);
+			verify(proxyResponse, never()).addHeader(eq(RunAs.HEADER), any());
+		}
+
+		private HttpServletResponse runAsService(final RunAs runAs, final String expect, final StringWriter body)
+				throws Exception {
+			setupRedirection("/rest", "http://proxified:1/endpoint");
+			final Map<String, List<String>> client = expect == null ? Map.of() : Map.of("X-Ligoj-Run-As-Expect", List.of(expect));
+			final var request = clientRequest(principal("admin"), session(runAs), client);
+			when(request.getRequestURI()).thenReturn("/elsewhere");
+			final var response = mock(HttpServletResponse.class);
+			when(response.getWriter()).thenReturn(new PrintWriter(body));
+			servlet.service(request, response);
+			return response;
+		}
+
+		/**
+		 * A tab still showing the administrator view cannot send a request while the session runs as another user.
+		 */
+		@Test
+		void runAsChangedStartedElsewhere() throws Exception {
+			final var expires = System.currentTimeMillis() + 60_000;
+			final var body = new StringWriter();
+			final var response = runAsService(new RunAs("alice", "admin", expires, List.of()), "none", body);
+			verify(response).setStatus(HttpServletResponse.SC_CONFLICT);
+			verify(response).setHeader(RunAs.HEADER, String.valueOf(expires));
+			verify(response, never()).sendError(anyInt());
+			Assertions.assertEquals("{\"code\":\"run-as-changed\"}", body.toString());
+		}
+
+		/**
+		 * A tab still showing a run-as that ended cannot send a request as the administrator.
+		 */
+		@Test
+		void runAsChangedEndedElsewhere() throws Exception {
+			final var body = new StringWriter();
+			final var response = runAsService(null, "1900000000000", body);
+			verify(response).setStatus(HttpServletResponse.SC_CONFLICT);
+			verify(response, never()).setHeader(eq(RunAs.HEADER), any());
+			Assertions.assertEquals("{\"code\":\"run-as-changed\"}", body.toString());
+		}
+
+		/**
+		 * A tab showing the identity of the session sends its requests.
+		 */
+		@Test
+		void runAsUnchanged() throws Exception {
+			final var expires = System.currentTimeMillis() + 60_000;
+			final var response = runAsService(new RunAs("alice", "admin", expires, List.of()), String.valueOf(expires),
+					new StringWriter());
+			verify(response, never()).setStatus(HttpServletResponse.SC_CONFLICT);
+			// Proxied: the path is out of the proxy prefix, so the proxy refuses it
+			verify(response).sendError(HttpServletResponse.SC_FORBIDDEN);
+		}
+
+		/**
+		 * A request without expectation, such as a plug-in call or an API key one, is not checked.
+		 */
+		@Test
+		void runAsNoExpectation() throws Exception {
+			final var response = runAsService(new RunAs("alice", "admin", System.currentTimeMillis() + 60_000, List.of()),
+					null, new StringWriter());
+			verify(response, never()).setStatus(HttpServletResponse.SC_CONFLICT);
+			verify(response).sendError(HttpServletResponse.SC_FORBIDDEN);
+		}
+
+		@Test
+		void noUiFactsParameter() throws ServletException {
+			setupRedirection("/rest", "http://proxified:1/endpoint");
+			final var request = mock(HttpServletRequest.class);
+			final var fields = forged();
+			servlet.addProxyHeaders(request, realRequest(request, fields, "/ligoj/rest/system/security/score"));
+			Assertions.assertNull(fields.get(BackendProxyServlet.UI_FACTS));
 		}
 
 		@Test

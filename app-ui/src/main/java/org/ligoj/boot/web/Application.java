@@ -4,10 +4,13 @@
 package org.ligoj.boot.web;
 
 import org.ligoj.app.http.proxy.BackendProxyServlet;
+import org.ligoj.app.http.proxy.UiSecurityFacts;
 import org.ligoj.app.http.proxy.HtmlProxyFilter;
 import org.ligoj.app.http.security.CacheBustingFilter;
+import org.ligoj.app.http.proxy.RunAsServlet;
 import org.ligoj.app.http.security.CaptchaFilter;
 import org.ligoj.app.http.security.CaptchaServlet;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -22,6 +25,7 @@ import org.springframework.boot.web.servlet.support.SpringBootServletInitializer
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ImportResource;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.web.context.AbstractSecurityWebApplicationInitializer;
 import org.springframework.security.web.session.HttpSessionEventPublisher;
@@ -59,6 +63,12 @@ public class Application extends SpringBootServletInitializer {
 
 	@Value("${ligoj.security.login.url:/login.html}")
 	private String loginUrl;
+
+	/**
+	 * The UI settings read for the security facts sent to the API.
+	 */
+	@Autowired
+	private Environment environment;
 
 	/**
 	 * {@code Access-Control-Allow-Origin} value echoed by the backend proxy responses. Defaults to {@code *} (open) —
@@ -109,7 +119,9 @@ public class Application extends SpringBootServletInitializer {
 	public ServletRegistrationBean<BackendProxyServlet> apiProxyServlet() {
 		// Due to the current limitation of BackendProxyServlet
 		System.setProperty("ligoj.endpoint.api.url", endpointApi);
-		return newBackend("apiProxy", "ligoj.endpoint.api", "/rest", "/rest/*");
+		final var registration = newBackend("apiProxy", "ligoj.endpoint.api", "/rest", "/rest/*");
+		registration.addInitParameter("uiFacts", new UiSecurityFacts(environment).staticPart());
+		return registration;
 	}
 
 	/**
@@ -163,7 +175,6 @@ public class Application extends SpringBootServletInitializer {
 		config.put(name, System.getProperty(configurationKey + "." + name, defaultValue));
 	}
 
-
 	/**
 	 * Source-run (IDE / {@code spring-boot:run}) document root. Spring Boot 4 dropped the deprecated
 	 * {@code src/main/webapp} fallback, and this application serves its static pages (login.html, index.html,
@@ -179,6 +190,20 @@ public class Application extends SpringBootServletInitializer {
 		return factory -> java.util.stream.Stream.of("src/main/webapp", "app-ui/src/main/webapp")
 				.map(java.io.File::new).filter(java.io.File::isDirectory).findFirst()
 				.ifPresent(factory::setDocumentRoot);
+	}
+
+	/**
+	 * Configure the browser run-as servlet, holding in the HTTP session the run-as granted by the API.
+	 *
+	 * @return The run-as servlet registration.
+	 */
+	@Bean
+	public ServletRegistrationBean<RunAsServlet> runAsServlet() {
+		final var registration = new ServletRegistrationBean<>(new RunAsServlet(), "/rest/security/run-as");
+		registration.addInitParameter("apiEndpoint", endpointApi);
+		registration.addInitParameter("usernameOAuth2Attribute", usernameOAuth2Attribute);
+		registration.setName("runAs");
+		return registration;
 	}
 
 	/**

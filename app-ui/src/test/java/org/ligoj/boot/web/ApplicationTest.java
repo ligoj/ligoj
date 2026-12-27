@@ -5,7 +5,9 @@ package org.ligoj.boot.web;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.error.ErrorPageRegistry;
@@ -38,6 +40,32 @@ class ApplicationTest {
 	void configClassContext() {
 		Application.main(getArgs(getClass().getName()));
 		Assertions.assertEquals(0, SpringApplication.exit(Application.lastContext));
+	}
+
+	@Test
+	void runAsServlet() throws IllegalAccessException {
+		final var application = new Application();
+		FieldUtils.writeField(application, "endpointApi", "http://ligoj-api:8081/ligoj-api/rest", true);
+		FieldUtils.writeField(application, "usernameOAuth2Attribute", "email", true);
+		final var registration = application.runAsServlet();
+		Assertions.assertEquals(java.util.Set.of("/rest/security/run-as"), java.util.Set.copyOf(registration.getUrlMappings()));
+		Assertions.assertEquals("http://ligoj-api:8081/ligoj-api/rest", registration.getInitParameters().get("apiEndpoint"));
+		Assertions.assertEquals("email", registration.getInitParameters().get("usernameOAuth2Attribute"));
+	}
+
+	@Test
+	void apiProxyUiFacts() throws IllegalAccessException {
+		final var application = new Application();
+		FieldUtils.writeField(application, "endpointApi", "http://ligoj-api:8081/ligoj-api/rest", true);
+		FieldUtils.writeField(application, "environment",
+				new MockEnvironment().withProperty("ligoj.endpoint.api.url", "https://api.example.com/rest"), true);
+		try {
+			Assertions.assertEquals(
+					"mode=Rest;preauth=false;preauthcred=false;mfa=true;endpoint=https;cookie=true;httponly=true;samesite=unset;sessions=1;apikeylogin=false;prod=false",
+					application.apiProxyServlet().getInitParameters().get("uiFacts"));
+		} finally {
+			System.clearProperty("ligoj.endpoint.api.url");
+		}
 	}
 
 	@Test

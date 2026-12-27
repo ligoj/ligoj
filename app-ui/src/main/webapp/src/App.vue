@@ -51,7 +51,8 @@
     </aside>
 
     <!-- App bar -->
-    <header class="bar">
+    <!-- Tinted while acting as another user (browser run-as) -->
+    <header class="bar" :class="{ 'run-as': runAs.active }">
       <button class="icon-btn" @click="collapsed = !collapsed" title="Menu"><v-icon>mdi-menu</v-icon></button>
       <!-- The single breadcrumb, in the chip style (relocated here from the
            per-view LjPageHeader, which no longer renders its own trail). -->
@@ -80,6 +81,8 @@
       <!-- Backend session warnings (e.g. no primary IAM node, expiring credentials) and, for an administrator, the
            plugins incompatible with this host: a click opens the warning's link. -->
       <SessionWarningChips :warnings="sessionWarnings" @select="(w) => go(codedWarningLink(w))" />
+      <!-- Browser run-as: the countdown chip while acting as another user, started from the profile permissions card -->
+      <RunAsChip />
       <button class="user" :class="{ admin: auth.isAdmin }" @click="go('/profile')"><v-icon size="small" :color="auth.isAdmin ? 'secondary' : undefined">{{ auth.isAdmin ? 'mdi-shield-account' :
           'mdi-account' }}</v-icon>{{ auth.displayName || i18n.t('common.guest') }}
         <!-- Identity card tooltip: full name, login, mails, custom attributes,
@@ -120,6 +123,8 @@ import registry from '@/plugins/registry.js'
 import { mergeNav } from '@/plugins/nav.js'
 import ErrorSnackbar from '@/components/ErrorSnackbar.vue'
 import SessionWarningChips from '@/components/SessionWarningChips.vue'
+import RunAsChip from '@/components/RunAsChip.vue'
+import { useRunAsStore } from '@/stores/runAs.js'
 import { incompatibilityWarnings } from '@/plugins/compatibility.js'
 import { codedWarningLink } from '@/utils/codedWarning.js'
 import { useDemoMode } from '@/composables/useDemoMode.js'
@@ -128,6 +133,7 @@ import LigojIcon from '@/components/LigojIcon.vue'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const runAs = useRunAsStore()
 const app = useAppStore()
 const i18n = useI18nStore()
 // Admin-level demo mode (localStorage-backed): drives the app-bar indicator chip.
@@ -181,6 +187,8 @@ onMounted(async () => {
   const ok = auth.isAuthenticated || await auth.fetchSession()
   if (!ok) { auth.redirectToLogin(); return }
   app.setAppName(auth.appSettings?.name)
+  // Restore the run-as of the session, if any, and the run-as policy of an administrator
+  runAs.init()
   // Prefer the backend-filtered list of bundle-shipping plugins (comma-joined
   // keys in the shared application data map): backend-only features are
   // excluded there, so no 404 fetch ever hits the console.
@@ -852,6 +860,10 @@ body {
 
 .nav-collapsed .bar {
   left: 0;
+}
+
+.bar.run-as {
+  box-shadow: inset 0 -3px 0 rgb(var(--v-theme-warning)), 0 1px 3px rgba(0, 0, 0, .06);
 }
 
 .icon-btn {

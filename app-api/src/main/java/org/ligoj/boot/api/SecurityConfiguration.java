@@ -4,6 +4,8 @@
 package org.ligoj.boot.api;
 
 import org.ligoj.app.resource.security.FederatedUserDetailsService;
+import org.ligoj.app.resource.security.runas.RunAsPolicy;
+import org.ligoj.app.resource.security.runas.RunAsRestrictionFilter;
 import org.ligoj.bootstrap.core.security.ApiTokenAuthenticationFilter;
 import org.ligoj.bootstrap.core.security.AuthorizingFilter;
 import org.ligoj.bootstrap.core.security.SecurityHelper;
@@ -47,6 +49,9 @@ public class SecurityConfiguration {
 	@Autowired
 	private FederatedUserDetailsService userDetailsService;
 
+	@Autowired
+	private RunAsPolicy runAsPolicy;
+
 	/**
 	 * Filter security chain
 	 *
@@ -82,7 +87,8 @@ public class SecurityConfiguration {
 
 				// Security filters
 				.addFilterAt(apiTokenFilter(authenticationManager), AbstractPreAuthenticatedProcessingFilter.class)
-				.addFilterAfter(authorizingFilter(), SwitchUserFilter.class).build();
+				.addFilterAfter(authorizingFilter(), SwitchUserFilter.class)
+				.addFilterAfter(new RunAsRestrictionFilter(runAsPolicy), AuthorizingFilter.class).build();
 	}
 
 	/**

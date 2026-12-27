@@ -338,7 +338,7 @@ The roles living in `S_ROLE` tables are collected from:
 
 1. The `S_ROLE_ASSIGNMENT` table, maintaining the relationship between users and roles.
 2. The plugins contributing to `ISessionSettingsProvider`. For example, roles mapped from LDAP or external APIs. This contribution can be disabled at request level with the `x-api-local-roles` header
-   set to `true`.
+   set to `true`. Through the UI, only an API key request may send it. Such details are never cached.
 
 From the resolved roles, the set of permissions is checked against the current request.
 The access is granted when there is at least one permission having its `pattern` and `method` matching the current HTTP request URL.
@@ -509,6 +509,31 @@ Timeline:
 - The Java `HttpSession` is created in `ligoj-ui` container, with optional custom principal name (set by `X-Real-User` response header)
 - If a concurrency limit (`security.max-sessions`) is reached for this principal, the oldest session is invalidated.
 - The `JSSESSIONID` cookie and other cookies optionally set by the plugin are forwarded back to the browser.
+
+### Run-as
+
+An administrator can act as another user, to see and do what this user sees and does.
+
+- **Browser.** The "Run as" link of the permissions card of the profile page, shown to the administrators
+  when the policy allows it, opens a dialog: the user and a duration among 5, 10 and 20 minutes, up to the longest
+  allowed. The user field lists the first users when it opens and searches them as you type. The UI holds the run-as in the
+  HTTP session, and its API proxy sends each request as the user, with the `x-api-via-user` header naming the
+  administrator. The application reloads when the run-as starts and ends. A tab still showing the other identity
+  cannot send a request: the UI refuses it, then the tab reloads. A chip in the app bar shows the user and the
+  countdown, and a warning comes one minute before the end. The run-as ends when the time is over, when the chip is
+  closed, or at logout.
+- **API key.** A request holding `x-api-key` and `x-api-via-user` runs as the `x-api-user` user, when the key belongs
+  to the administrator named by `x-api-via-user`.
+- The API checks the administrator named by `x-api-via-user` holds the administrator authority, and logs each request
+  with both names. The UI proxy drops the `x-api-via-user` and `x-api-local-roles` headers of the browser requests:
+  only an API key request may send them.
+
+| Setting                            | Default | Role                                                                                                                                  |
+| ---------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `ligoj.run-as.browser.max-minutes` | `20`    | Longest browser run-as, in minutes. `0` or less disables the browser run-as. Above 20 lowers the security score, see `run-as-duration`. |
+| `ligoj.run-as.restricted-methods`  | empty   | HTTP methods refused on every run-as request, browser or API key, comma separated, such as `DELETE,PUT`. Empty means no restriction.   |
+
+Both settings are read from the Ligoj configuration, else from the API Spring properties or environment.
 
 ### Administrator user reinitialisation
 

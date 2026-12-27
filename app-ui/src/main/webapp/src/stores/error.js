@@ -285,6 +285,10 @@ export const useErrorStore = defineStore('error', () => {
       return response
     }
 
+    /* ------------- 409 run-as changed -------- */
+    // Refused by the UI: this tab shows another identity than the session; the run-as store reloads the application
+    if (status === 409 && json?.code === 'run-as-changed') return response
+
     /* ------------- 0 / network -------------- */
     if (status === 0) {
       // jQuery surfaced `status === 0` for "no response". Fetch maps
@@ -373,6 +377,16 @@ export const useErrorStore = defineStore('error', () => {
 
     /* ------------- 403 ---------------------- */
     if (status === 403) {
+      if (json?.code === 'run-as-restricted') {
+        // A method the run-as policy refuses, while the administrator acts as another user
+        push({
+          title: i18n.t('error.run-as-restricted'),
+          message: tMessage('run-as-restricted-details', json.parameters),
+          severity: 'warning',
+          status,
+        })
+        return response
+      }
       push({
         title: i18n.t('error.403'),
         message: i18n.t('error.403-details'),

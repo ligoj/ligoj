@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { useApi } from '@/composables/useApi.js'
+import { useApi, onApiResponse, setApiHeader } from '@/composables/useApi.js'
 
 describe('useApi', () => {
   beforeEach(() => {
@@ -108,5 +108,39 @@ describe('useApi', () => {
     const result = await api.get('rest/project/999')
 
     expect(result).toBeNull()
+  })
+
+  it('hands every answer to the registered observers, until they unregister', async () => {
+    const answer = { ok: true, status: 204, headers: { get: () => null } }
+    globalThis.fetch = vi.fn().mockResolvedValue(answer)
+    const observer = vi.fn()
+    const off = onApiResponse(observer)
+    await useApi().del('rest/project/1', { silent: true })
+    expect(observer).toHaveBeenCalledWith(answer, 'rest/project/1')
+    off()
+    await useApi().del('rest/project/2', { silent: true })
+    expect(observer).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks every application request, so that the UI answers the API errors as JSON', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 204, headers: { get: () => null } })
+    await useApi().del('rest/project/1')
+    expect(globalThis.fetch.mock.calls[0][1].headers['X-Requested-With']).toBe('XMLHttpRequest')
+  })
+
+  it('adds the shared headers to the application requests only', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 204, headers: { get: () => null } })
+    setApiHeader('X-Test', 'a')
+    await useApi().get('rest/project')
+    await useApi().get('https://elsewhere.example.com/x')
+    await useApi().get('//elsewhere.example.com/x')
+    setApiHeader('X-Test', null)
+    await useApi().get('rest/project')
+    const headers = globalThis.fetch.mock.calls.map((call) => call[1].headers)
+    expect(headers[0]['X-Test']).toBe('a')
+    expect(headers[1]).toEqual({})
+    expect(headers[2]).toEqual({})
+    expect(headers[3]['X-Test']).toBeUndefined()
+    expect(headers[3]['X-Requested-With']).toBe('XMLHttpRequest')
   })
 })

@@ -2,6 +2,36 @@ import { useErrorStore } from '@/stores/error.js'
 import { useI18nStore } from '@/stores/i18n.js'
 import { codedWarningMessage } from '@/utils/codedWarning.js'
 
+const observers = new Set()
+const sharedHeaders = {}
+
+/**
+ * Set a header sent with every application request, such as the run-as this tab shows.
+ *
+ * @param {string} name The header name.
+ * @param {*} value The header value, `null` removes the header.
+ */
+export function setApiHeader(name, value) {
+  if (value == null) delete sharedHeaders[name]
+  else sharedHeaders[name] = String(value)
+}
+
+/** An application URL is relative: no scheme and no host, so the custom headers never trigger a CORS preflight. */
+function isApplicationUrl(url) {
+  return !/^([a-z][a-z\d+.-]*:|\/\/)/i.test(String(url))
+}
+
+/**
+ * Register an observer of every answer, such as the run-as store watching the run-as header of the API answers.
+ *
+ * @param {Function} observer Called with the `Response` and the requested URL.
+ * @returns {Function} The unregistration.
+ */
+export function onApiResponse(observer) {
+  observers.add(observer)
+  return () => observers.delete(observer)
+}
+
 export function useApi() {
   const errorStore = useErrorStore()
 
@@ -11,12 +41,15 @@ export function useApi() {
       credentials: 'include',
       ...rest,
       headers: {
+        // The UI proxy keeps the JSON error of an application call, a navigation gets the HTML error page
+        ...(isApplicationUrl(url) ? { 'X-Requested-With': 'XMLHttpRequest', ...sharedHeaders } : {}),
         ...(rest.body && typeof rest.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
         ...rest.headers,
       },
     }
 
     const response = await fetch(url, opts)
+    for (const observer of observers) observer(response, url)
     if (!silent) await errorStore.handleResponse(response)
     // Non-blocking warnings of a successful call (`X-Ligoj-Warning`, URL-encoded, comma-joined): the
     // API did the job but skipped or degraded a part, e.g. a plug-in missing on the target tool.

@@ -62,7 +62,12 @@ class SecurityConfigurationTest {
 		when(factory.fullyAuthenticated()).thenReturn(authorizationManager);
 
 		final var configuration = new SecurityConfiguration();
-		Assertions.assertNotNull(configuration.filterChain(security));
+		final var chain = configuration.filterChain(security);
+		Assertions.assertNotNull(chain);
+
+		// The run-as restriction applies once the via user is authorized
+		final var filters = chain.getFilters().stream().map(f -> f.getClass().getSimpleName()).toList();
+		Assertions.assertEquals(filters.indexOf("AuthorizingFilter") + 1, filters.indexOf("RunAsRestrictionFilter"));
 		configuration.apiTokenFilter(authenticationManager);
 		configuration.authenticationService();
 		configuration.authorizingFilter();

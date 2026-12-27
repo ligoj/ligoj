@@ -278,6 +278,25 @@ describe('useErrorStore', () => {
     expect(store.errors[0].message).toBe('You don\'t have the authorizations to perform this action')
   })
 
+  it('handleResponse explains a method restricted during a run-as', async () => {
+    const store = useErrorStore()
+    await store.handleResponse(mockResponse({
+      status: 403, body: { code: 'run-as-restricted', parameters: { method: 'DELETE' } },
+      headers: { 'content-type': 'application/json' },
+    }))
+    expect(store.errors[0].title).toBe('Restricted during a run-as')
+    expect(store.errors[0].message).toContain('DELETE')
+    expect(store.errors[0].severity).toBe('warning')
+  })
+
+  it('handleResponse stays silent on a run-as changed in another tab: the run-as store reloads', async () => {
+    const store = useErrorStore()
+    await store.handleResponse(mockResponse({
+      status: 409, body: { code: 'run-as-changed' }, headers: { 'content-type': 'application/json' },
+    }))
+    expect(store.errors).toEqual([])
+  })
+
   it('handleResponse builds a cause chain from nested causes', async () => {
     const store = useErrorStore()
     await store.handleResponse(mockResponse({
