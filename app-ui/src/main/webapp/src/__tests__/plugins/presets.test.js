@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PRESET_OPTIONS, detectPreset, DEFAULT_PRESET_ID } from '@/plugins/presets.js'
 import { STYLE_OPTIONS } from '@/plugins/styles.js'
+import { themes, THEME_OPTIONS } from '@/plugins/vuetify.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -87,5 +88,27 @@ describe('PRESET_OPTIONS', () => {
     localStorage.setItem('ligoj-preset', 'not-a-real-preset')
     expect(detectPreset().id).toBe(DEFAULT_PRESET_ID)
     localStorage.removeItem('ligoj-preset')
+  })
+})
+
+describe('theme catalog', () => {
+  // A palette or a style no preset uses cannot be picked: it is dead code nobody looks at
+  const read = (rel) => fs.readFileSync(path.resolve(__dirname, rel), 'utf8')
+
+  it('uses every palette and every style in a preset', () => {
+    expect(Object.keys(themes).filter((name) => !PRESET_OPTIONS.some((p) => p.theme === name))).toEqual([])
+    expect(STYLE_OPTIONS.map((s) => s.id).filter((id) => !PRESET_OPTIONS.some((p) => p.style === id))).toEqual([])
+  })
+
+  it('lists the same palettes in the picker catalog as in Vuetify', () => {
+    expect(THEME_OPTIONS.map((t) => t.id).sort()).toEqual(Object.keys(themes).sort())
+  })
+
+  it('styles no unknown style id', () => {
+    const known = new Set(STYLE_OPTIONS.map((s) => s.id))
+    for (const rel of ['../../assets/vuetify-overrides.css', '../../App.vue']) {
+      const ids = [...read(rel).matchAll(/data-style="([\w-]+)"/g)].map((m) => m[1])
+      expect([...new Set(ids)].filter((id) => !known.has(id)), rel).toEqual([])
+    }
   })
 })

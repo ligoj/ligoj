@@ -132,38 +132,6 @@ const vscodeDark = {
   },
 }
 
-// IntelliJ Light — JetBrains' default light scheme.
-const intellijLight = {
-  dark: false,
-  colors: {
-    primary: '#4a86e8',
-    secondary: '#6f9eb3',
-    accent: '#6e3a8e',
-    error: '#d80000',
-    warning: '#b08000',
-    info: '#4a86e8',
-    success: '#008000',
-    background: '#ffffff',
-    surface: '#f2f2f2',
-  },
-}
-
-// One Dark — Atom's signature scheme (now used by many editors).
-const oneDark = {
-  dark: true,
-  colors: {
-    primary: '#61afef',
-    secondary: '#c678dd',
-    accent: '#56b6c2',
-    error: '#e06c75',
-    warning: '#e5c07b',
-    info: '#61afef',
-    success: '#98c379',
-    background: '#282c34',
-    surface: '#21252b',
-  },
-}
-
 /*
  * Material Design 3 (Material You) baseline palettes. Primary/secondary/
  * tertiary follow the MD3 baseline tonal scheme (the purple "Material You"
@@ -245,8 +213,6 @@ export const themes = Object.fromEntries(Object.entries({
   solarizedDark,
   githubLight,
   vscodeDark,
-  intellijLight,
-  oneDark,
   md3Light,
   md3Dark,
 }).map(([name, theme]) => [name, withTextTokens(theme)]))
@@ -278,8 +244,6 @@ export const THEME_OPTIONS = [
   { id: 'solarizedDark',   label: 'Solarized Dark',   dark: true,  swatch: ['#268bd2', '#b58900', '#002b36'] },
   { id: 'githubLight',     label: 'GitHub Light',     dark: false, swatch: ['#0969da', '#1a7f37', '#ffffff'] },
   { id: 'vscodeDark',      label: 'VS Code Dark+',    dark: true,  swatch: ['#007acc', '#4ec9b0', '#1e1e1e'] },
-  { id: 'intellijLight',   label: 'IntelliJ Light',   dark: false, swatch: ['#4a86e8', '#008000', '#ffffff'] },
-  { id: 'oneDark',         label: 'One Dark',         dark: true,  swatch: ['#61afef', '#c678dd', '#282c34'] },
   { id: 'md3Light',        label: 'Material You',     dark: false, swatch: ['#6750a4', '#7d5260', '#eaddff'] },
   { id: 'md3Dark',         label: 'Material You Dark', dark: true, swatch: ['#d0bcff', '#efb8c8', '#141218'] },
 ]

@@ -72,7 +72,7 @@ describe('text utilities', () => {
 
 describe('sidebar logo', () => {
   it('keeps the brand colours where its tall piece and its orange reach 3:1 on the sidebar, else takes one colour', () => {
-    expect([...MONO_LOGO].sort()).toEqual(['githubLight', 'intellijLight', 'ligojClassic', 'ligojDark', 'md3Light', 'oneDark', 'solarizedDark', 'solarizedLight', 'vscodeDark'])
+    expect([...MONO_LOGO].sort()).toEqual(['githubLight', 'ligojClassic', 'ligojDark', 'md3Light', 'solarizedDark', 'solarizedLight', 'vscodeDark'])
     for (const name of ['ligojLight', 'md3Dark']) {
       for (const piece of ['#4589ca', '#ff6900']) expect(contrastRatio(piece, SIDEBAR_GROUND(name)), `${name} ${piece}`).toBeGreaterThanOrEqual(3)
     }

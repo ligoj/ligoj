@@ -21,7 +21,7 @@ const REDUCE_MOTION_KEY = 'ligoj-reduce-motion'
 /**
  * Public style catalog. Order is the picker order: keep "default"
  * first so brand-new users see the baseline before the louder
- * alternatives. The grouping (classic → bold → modern → niche) is
+ * alternatives. The grouping (classic → design systems → niche) is
  * informal — there's no submenu, but the order makes the picker grid
  * read top-down by intensity.
  */
@@ -49,40 +49,6 @@ export const STYLE_OPTIONS = [
     radius: '0',
   },
 
-  /* --- bold --- */
-  {
-    id: 'vibrant',
-    label: 'Vibrant',
-    description: 'Animated gradients, navy sidebar, lifted cards.',
-    previews: [
-      'linear-gradient(135deg, #1a237e, #283593)',
-      'linear-gradient(135deg, #f57c00, #e53935)',
-      '#fafafa',
-    ],
-    radius: '14px',
-  },
-  {
-    id: 'argon',
-    label: 'Argon Vibes',
-    description: 'Gradient stat cards & pill buttons — Argon 2 inspired.',
-    previews: [
-      'linear-gradient(135deg, #5e72e4, #825ee4)',
-      'linear-gradient(135deg, #11cdef, #1171ef)',
-      'linear-gradient(135deg, #2dce89, #2dcecc)',
-    ],
-    radius: '12px',
-  },
-  {
-    id: 'glass',
-    label: 'Glass / Aurora',
-    description: 'Backdrop-blurred panels on a navy aurora gradient.',
-    previews: [
-      'linear-gradient(135deg, #1d1d4a, #3a3a8e)',
-      'rgba(255,255,255,0.18)',
-      'linear-gradient(135deg, #6a82fb, #fc5c7d)',
-    ],
-    radius: '18px',
-  },
 
   /* --- design systems --- */
   {
@@ -94,13 +60,6 @@ export const STYLE_OPTIONS = [
   },
 
   /* --- niche / experimental --- */
-  {
-    id: 'bento',
-    label: 'Bento',
-    description: 'Apple-style oversized rounded squares.',
-    previews: ['#ffe4ec', '#dcefff', '#fff7d6'],
-    radius: '28px',
-  },
   {
     id: 'neon',
     label: 'Neon / Cyberpunk',
