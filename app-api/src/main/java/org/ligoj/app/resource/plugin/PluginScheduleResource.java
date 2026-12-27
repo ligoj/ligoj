@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.ligoj.app.resource.schedule.ScheduledTaskProvider;
 import org.ligoj.app.resource.schedule.ScheduledTaskVo;
+import org.ligoj.bootstrap.core.resource.BusinessException;
 import org.ligoj.bootstrap.core.validation.ValidationJsonException;
 import org.ligoj.bootstrap.resource.system.configuration.ConfigurationResource;
 import org.ligoj.bootstrap.resource.system.session.ISessionSettingsProvider;
@@ -242,10 +243,15 @@ public class PluginScheduleResource implements ISessionSettingsProvider, Schedul
 	 *
 	 * @return The plug-ins having a newer version: artifact to version.
 	 * @throws IOException When the repository cannot be read.
+	 * @throws BusinessException When the repository gives no version: unreachable, the previous result is kept.
 	 */
 	protected Map<String, String> check() throws IOException {
 		final var repository = getRepository();
 		pluginResource.invalidateLastPluginVersions(repository);
+		if (pluginResource.getLastPluginVersions(repository).isEmpty()) {
+			// An unreachable repository reads as no version at all: never report it as "up to date"
+			throw new BusinessException("plugin-repository-unreadable", repository);
+		}
 		final var updates = new TreeMap<String, String>();
 		pluginResource.findAll(repository).stream()
 				.filter(p -> p.getNewVersion() != null && !p.getNewVersion().equals(p.getLatestLocalVersion()))

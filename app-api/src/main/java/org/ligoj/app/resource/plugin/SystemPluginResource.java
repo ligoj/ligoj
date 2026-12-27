@@ -796,7 +796,14 @@ public class SystemPluginResource implements ISessionSettingsProvider {
 		return major.matches("\\d+") ? Integer.parseInt(major) : 0;
 	}
 
-	private Map<String, Artifact> getLastPluginVersions(final String repository) throws IOException {
+	/**
+	 * Return the last versions of the plug-ins available in a repository, the ignored ones excluded.
+	 *
+	 * @param repository The repository identifier.
+	 * @return The last version of each plug-in by artifact. Empty when the repository cannot be read.
+	 * @throws IOException When the repository cannot be read.
+	 */
+	protected Map<String, Artifact> getLastPluginVersions(final String repository) throws IOException {
 		final var versions = getRepositoryManager(repository).getLastPluginVersions();
 
 		// Remove ignored plugins

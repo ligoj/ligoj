@@ -18,6 +18,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.ligoj.app.resource.plugin.repository.Artifact;
+import org.ligoj.bootstrap.core.resource.BusinessException;
 import org.ligoj.bootstrap.core.validation.ValidationJsonException;
 import org.ligoj.bootstrap.model.system.SystemPlugin;
 import org.ligoj.bootstrap.resource.system.configuration.ConfigurationResource;
@@ -36,7 +38,7 @@ class PluginScheduleResourceTest {
 	private Map<String, String> store;
 
 	@BeforeEach
-	void prepare() throws IllegalAccessException {
+	void prepare() throws IllegalAccessException, IOException {
 		store = new HashMap<>();
 		configuration = mock(ConfigurationResource.class);
 		when(configuration.get(anyString())).thenAnswer(i -> store.get(i.getArgument(0, String.class)));
@@ -46,6 +48,8 @@ class PluginScheduleResourceTest {
 				.put(anyString(), anyString(), anyBoolean());
 		doAnswer(i -> store.remove(i.getArgument(0, String.class))).when(configuration).delete(anyString());
 		plugins = mock(SystemPluginResource.class);
+		// By default the repository answers
+		when(plugins.getLastPluginVersions(anyString())).thenReturn(Map.of("plugin-a", mock(Artifact.class)));
 		resource = new PluginScheduleResource();
 		FieldUtils.writeField(resource, "pluginResource", plugins, true);
 		FieldUtils.writeField(resource, "configuration", configuration, true);
@@ -158,6 +162,26 @@ class PluginScheduleResourceTest {
 		when(plugins.findAll("central")).thenReturn(List.of(vo("plugin-a", null, null)));
 		Assertions.assertTrue(resource.check().isEmpty());
 		Assertions.assertNull(store.get(PluginScheduleResource.CONF_CHECK_UPDATES));
+	}
+
+	@Test
+	void checkFailsOnUnreadableRepository() throws IOException {
+		store.put(PluginScheduleResource.CONF_CHECK_UPDATES, "plugin-old:0.1");
+		store.put(PluginScheduleResource.CONF_CHECK_LAST, "123");
+		// An unreachable repository reads as no version at all: never reported as "up to date"
+		when(plugins.getLastPluginVersions("central")).thenReturn(Map.of());
+		final var e = Assertions.assertThrows(BusinessException.class, () -> resource.checkNow());
+		Assertions.assertEquals("plugin-repository-unreadable", e.getMessage());
+		Assertions.assertArrayEquals(new Object[] { "central" }, e.getParameters());
+		verify(plugins).invalidateLastPluginVersions("central");
+		verify(plugins, never()).findAll(anyString());
+
+		// The previous result is kept, the failure recorded
+		Assertions.assertEquals("plugin-old:0.1", store.get(PluginScheduleResource.CONF_CHECK_UPDATES));
+		Assertions.assertEquals("123", store.get(PluginScheduleResource.CONF_CHECK_LAST));
+		final var task = resource.getScheduledTasks().getFirst();
+		Assertions.assertEquals("failed", task.getLastStatus());
+		Assertions.assertEquals("plugin-repository-unreadable", task.getLastError());
 	}
 
 	@Test
