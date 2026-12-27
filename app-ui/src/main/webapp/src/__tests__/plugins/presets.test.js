@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { createVuetify } from 'vuetify'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PRESET_OPTIONS, detectPreset, DEFAULT_PRESET_ID } from '@/plugins/presets.js'
+import { PRESET_OPTIONS, detectPreset, DEFAULT_PRESET_ID, applyPreset } from '@/plugins/presets.js'
 import { STYLE_OPTIONS } from '@/plugins/styles.js'
 import { themes, THEME_OPTIONS } from '@/plugins/vuetify.js'
 
@@ -109,6 +110,21 @@ describe('theme catalog', () => {
     for (const rel of ['../../assets/vuetify-overrides.css', '../../App.vue']) {
       const ids = [...read(rel).matchAll(/data-style="([\w-]+)"/g)].map((m) => m[1])
       expect([...new Set(ids)].filter((id) => !known.has(id)), rel).toEqual([])
+    }
+  })
+})
+
+describe('applyPreset()', () => {
+  it('switches the Vuetify theme through theme.change, without the deprecated name assignment', () => {
+    const vuetify = createVuetify({ theme: { defaultTheme: 'ligojLight', themes } })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      applyPreset('solarized-press', vuetify.theme)
+      expect(vuetify.theme.global.name.value).toBe('solarizedLight')
+      expect(document.documentElement.dataset.preset).toBe('solarized-press')
+      expect(warn.mock.calls.flat().join(' ')).not.toMatch(/deprecated/)
+    } finally {
+      warn.mockRestore()
     }
   })
 })
