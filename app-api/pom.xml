@@ -4,7 +4,7 @@
     <parent>
         <groupId>org.ligoj.bootstrap</groupId>
         <artifactId>bootstrap-business-parent</artifactId>
-        <version>5.0.7</version>
+        <version>5.0.8</version>
         <relativePath/>
     </parent>
 
@@ -20,7 +20,7 @@
         <url>https://github.com/ligoj/ligoj</url>
     </scm>
     <properties>
-        <api.version>5.0.7</api.version>
+        <api.version>5.0.8</api.version>
         <cyclonedx.version>2.9.3</cyclonedx.version>
         <resource.delimiter>@</resource.delimiter>
     </properties>
@@ -205,7 +205,7 @@
         <dependency>
             <groupId>org.ligoj.plugin</groupId>
             <artifactId>plugin-ui</artifactId>
-            <version>[5.0.9,)</version>
+            <version>[5.0.12-SNAPSHOT,)</version>
             <scope>runtime</scope>
         </dependency>
     </dependencies>
