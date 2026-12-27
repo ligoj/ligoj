@@ -253,9 +253,10 @@ export const themes = Object.fromEntries(Object.entries({
 
 /**
  * The ground of the sidebar logo for a theme: the top of the primary gradient (App.vue `.sidebar`), but the fixed
- * colour of the Material 3 and Reforged styles, the only styles of their palettes.
+ * colour of the Material 3 and Reforged styles, the only styles of their palettes: the tonal rail of Material You light,
+ * the dark one of Material You dark.
  */
-const FIXED_SIDEBARS = { md3Light: '#211f26', md3Dark: '#211f26', ligojClassic: '#3f51b5' }
+const FIXED_SIDEBARS = { md3Light: '#f3edf7', md3Dark: '#211f26', ligojClassic: '#3f51b5' }
 export const SIDEBAR_GROUND = (name) => FIXED_SIDEBARS[name] ?? themes[name].colors.primary
 
 /** The logo pieces that carry its shape: the tall blue one and the orange ones. The dark bottom bar is decoration. */

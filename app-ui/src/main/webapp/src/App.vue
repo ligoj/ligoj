@@ -601,6 +601,8 @@ body {
   z-index: 30;
   display: flex;
   flex-direction: column;
+  /* The ink of every sidebar text and overlay, white on the coloured rails */
+  --sb-ink: 255, 255, 255;
   color: var(--on-primary);
   background: linear-gradient(180deg, var(--primary), color-mix(in srgb, var(--primary) 70%, #000));
   transition: transform .22s ease;
@@ -608,12 +610,39 @@ body {
 
 /* Material You: the MD3 primary is a LIGHT tone (notably in dark mode), which
    washes out the rail under its white nav text. Use a dark MD3 neutral
-   navigation rail instead, for both md3 light and dark — and force a light
-   inherited text color (the `.ver` "À propos" button inherits it; otherwise it
-   resolves to the dark `--on-primary` of the light MD3 primary → black text). */
+   navigation rail instead, the light preset overriding it with a tonal one below,
+   and force the inherited text color to the ink (the `.ver` "À propos" button
+   inherits it; otherwise it resolves to the dark `--on-primary` of the light MD3
+   primary). */
 [data-style="md3"] .sidebar {
   background: linear-gradient(180deg, #211f26, #16141b);
-  color: rgba(255, 255, 255, .92);
+  color: rgba(var(--sb-ink), .92);
+}
+
+/* Material You light: a tonal rail as in Material 3 navigation, dark ink, the active entry in the secondary
+   container. The logo takes one colour there (plugins/vuetify.js SIDEBAR_GROUND, MONO_LOGO). */
+[data-preset="material-you"] .sidebar {
+  --sb-ink: 29, 27, 32;
+  background: #f3edf7;
+}
+
+[data-preset="material-you"] .nav-item.active,
+[data-preset="material-you"] .sub-item.active {
+  background: #e8def8;
+  color: #1d192b;
+}
+
+[data-preset="material-you"] .sub-sep {
+  color: #49454f;
+}
+
+[data-preset="material-you"] .foot-bug {
+  color: #ad4400;
+}
+
+[data-preset="material-you"] .foot-bug:hover {
+  color: #8a3600;
+  background: rgba(173, 68, 0, .1);
 }
 
 .nav-collapsed .sidebar {
@@ -656,7 +685,7 @@ body {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, .35) transparent;
+  scrollbar-color: rgba(var(--sb-ink), .35) transparent;
 }
 
 .nav-item {
@@ -671,17 +700,17 @@ body {
   font-family: var(--v26-font);
   font-weight: 600;
   font-size: 14px;
-  color: rgba(255, 255, 255, .86);
+  color: rgba(var(--sb-ink), .86);
   margin-bottom: 2px;
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, .08);
+  background: rgba(var(--sb-ink), .08);
 }
 
 .nav-item.active {
-  background: rgba(255, 255, 255, .16);
-  color: #fff;
+  background: rgba(var(--sb-ink), .16);
+  color: rgb(var(--sb-ink));
 }
 
 .nav-item .soon {
@@ -690,22 +719,22 @@ body {
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 20px;
-  background: rgba(255, 255, 255, .16);
+  background: rgba(var(--sb-ink), .16);
 }
 
 .nav-item .nav-caret {
   margin-left: auto;
-  color: rgba(255, 255, 255, .5);
+  color: rgba(var(--sb-ink), .5);
   transition: transform .2s, color .15s;
 }
 
 .nav-item .nav-caret.open {
   transform: rotate(180deg);
-  color: rgba(255, 255, 255, .85);
+  color: rgba(var(--sb-ink), .85);
 }
 
 .nav-item.has-children:hover .nav-caret {
-  color: rgba(255, 255, 255, .9);
+  color: rgba(var(--sb-ink), .9);
 }
 
 .nav-item.has-children .soon+.nav-caret {
@@ -730,14 +759,14 @@ body {
   font-weight: 700;
   letter-spacing: .08em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, .42);
+  color: rgba(var(--sb-ink), .42);
 }
 
 .sub-sep::after {
   content: "";
   flex: 1;
   height: 1px;
-  background: rgba(255, 255, 255, .12);
+  background: rgba(var(--sb-ink), .12);
 }
 
 .sub-item {
@@ -751,17 +780,17 @@ body {
   font-family: var(--v26-font);
   font-weight: 600;
   font-size: 13px;
-  color: rgba(255, 255, 255, .74);
+  color: rgba(var(--sb-ink), .74);
 }
 
 .sub-item:hover {
-  background: rgba(255, 255, 255, .07);
-  color: #fff;
+  background: rgba(var(--sb-ink), .07);
+  color: rgb(var(--sb-ink));
 }
 
 .sub-item.active {
-  background: rgba(255, 255, 255, .14);
-  color: #fff;
+  background: rgba(var(--sb-ink), .14);
+  color: rgb(var(--sb-ink));
 }
 
 .sub-item .dot {
@@ -779,7 +808,7 @@ body {
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 20px;
-  background: rgba(255, 255, 255, .14);
+  background: rgba(var(--sb-ink), .14);
 }
 
 .sb-foot {
@@ -840,12 +869,12 @@ body {
 
 .ver:hover {
   opacity: .9;
-  background: rgba(255, 255, 255, .08);
+  background: rgba(var(--sb-ink), .08);
 }
 
 .ver.active {
   opacity: 1;
-  background: rgba(255, 255, 255, .12);
+  background: rgba(var(--sb-ink), .12);
 }
 
 /* App version — thin, dimmed, pushed to the right edge of the button. Shrinks
