@@ -15,13 +15,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
+import org.apache.commons.lang3.Strings;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -50,10 +49,10 @@ public class RunAsServlet extends HttpServlet {
 	private String usernameOAuth2Attribute; // NOSONAR - Initialized once, from #init()
 
 	/**
-	 * Client of the API.
+	 * Client of the API. The transport is explicit: the default one depends on the classpath.
 	 */
 	@Setter
-	private transient RestTemplate restTemplate = new RestTemplate();
+	private transient RestClient restClient = RestClient.builder().requestFactory(new SimpleClientHttpRequestFactory()).build();
 
 	private final transient ObjectMapper mapper = new ObjectMapper();
 
@@ -87,7 +86,7 @@ public class RunAsServlet extends HttpServlet {
 			return;
 		}
 		// No cross-site form can send JSON: the browser asks first, and the UI never allows it
-		if (!StringUtils.startsWithIgnoreCase(StringUtils.trim(request.getContentType()), JSON)) {
+		if (!Strings.CI.startsWith(StringUtils.trim(request.getContentType()), JSON)) {
 			response.setStatus(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
 			return;
 		}
@@ -101,15 +100,13 @@ public class RunAsServlet extends HttpServlet {
 			return;
 		}
 		final var session = request.getSession(true);
-		final var headers = new HttpHeaders();
-		headers.setContentType(MediaType.APPLICATION_JSON);
-		headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-		headers.add(BackendProxyServlet.HEADER_USER, BackendProxyServlet.toUsername(principal, usernameOAuth2Attribute));
-		headers.add("SM_SESSIONID", session.getId());
+		final var username = BackendProxyServlet.toUsername(principal, usernameOAuth2Attribute);
 		try {
-			final var grant = restTemplate.exchange(apiEndpoint + "/system/security/run-as", HttpMethod.POST,
-					new HttpEntity<>(new String(body, StandardCharsets.UTF_8), headers), String.class);
-			final var runAs = toRunAs(grant.getBody());
+			final var grant = restClient.post().uri(apiEndpoint + "/system/security/run-as")
+					.contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+					.header(BackendProxyServlet.HEADER_USER, username).header("SM_SESSIONID", session.getId())
+					.body(new String(body, StandardCharsets.UTF_8)).retrieve().body(String.class);
+			final var runAs = toRunAs(grant);
 			session.setAttribute(RunAs.SESSION_ATTRIBUTE, runAs);
 			log.info("Run-as {} by {} started until {}", runAs.user(), runAs.by(), runAs.expires());
 			writeState(response, runAs);

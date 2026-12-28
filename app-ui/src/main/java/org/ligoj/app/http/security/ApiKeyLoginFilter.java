@@ -8,15 +8,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.web.authentication.AbstractAuthenticationProcessingFilter;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -32,8 +31,11 @@ import java.util.Optional;
 @Slf4j
 public class ApiKeyLoginFilter extends AbstractAuthenticationProcessingFilter {
 
+	/**
+	 * Client of the session resource. The transport is explicit: the default one depends on the classpath.
+	 */
 	@Setter
-	private RestTemplate restTemplate = new RestTemplate();
+	private RestClient restClient = RestClient.builder().requestFactory(new SimpleClientHttpRequestFactory()).build();
 
 	/**
 	 * When true, login by API key is allowed.
@@ -101,15 +103,9 @@ public class ApiKeyLoginFilter extends AbstractAuthenticationProcessingFilter {
 			// Build the full URL (localhost for internal call)
 			final var sessionUrl = String.format("http://localhost:%d%s/rest/session", request.getLocalPort(), request.getContextPath());
 
-			// Set headers
-			final var headers = new HttpHeaders();
-			headers.set("x-api-key", apiKey);
-			headers.set("x-api-user", apiUser);
-
-			final var entity = new HttpEntity<Void>(headers);
-
 			// Make the request to validate credentials
-			final var sessionResponse = restTemplate.exchange(sessionUrl, HttpMethod.GET, entity, String.class);
+			final var sessionResponse = restClient.get().uri(sessionUrl).accept(MediaType.APPLICATION_JSON)
+					.header("x-api-key", apiKey).header("x-api-user", apiUser).retrieve().toEntity(String.class);
 
 			log.info("Validation endpoint returned status: {}", sessionResponse.getStatusCode());
 

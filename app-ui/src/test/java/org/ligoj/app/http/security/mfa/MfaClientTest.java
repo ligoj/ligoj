@@ -1,20 +1,28 @@
 package org.ligoj.app.http.security.mfa;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withResourceNotFound;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import java.net.ConnectException;
 
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseActions;
+import org.springframework.web.client.RestClient;
 
 /**
  * Test class of {@link MfaClient}.
@@ -23,108 +31,130 @@ class MfaClientTest {
 
 	private static final String API = "http://localhost:8081/ligoj-api/rest";
 
-	private MfaClient client(final RestTemplate template) {
-		final var client = new MfaClient(API);
-		client.setRestTemplate(template);
-		return client;
+	private static final String DEVICES = "{\"required\":true,\"devices\":[{\"id\":1,\"name\":\"phone\",\"type\":\"TOTP\",\"createdDate\":1,\"defaultDevice\":true}]}";
+
+	private static final String NOT_REQUIRED = "{\"required\":false}";
+
+	private MockRestServiceServer server;
+
+	private MfaClient client;
+
+	@BeforeEach
+	void init() {
+		final var builder = RestClient.builder();
+		server = MockRestServiceServer.bindTo(builder).build();
+		client = new MfaClient(API);
+		client.setRestClient(builder.build());
+	}
+
+	/**
+	 * Expect a call of the API on behalf of the user, as JSON.
+	 */
+	private ResponseActions expect(final String path) {
+		return server.expect(requestTo(API + path)).andExpect(method(HttpMethod.POST))
+				.andExpect(header(MfaClient.HEADER_USER, "junit"))
+				.andExpect(header("Content-Type", MediaType.APPLICATION_JSON_VALUE))
+				.andExpect(header("Accept", MediaType.APPLICATION_JSON_VALUE));
+	}
+
+	/**
+	 * Expect a call without body, with an explicit length: never an empty chunked body.
+	 */
+	private ResponseActions expectEmpty(final String path) {
+		return expect(path).andExpect(header("Content-Length", "0"));
 	}
 
 	@Test
 	void isRequired() {
-		final var template = mock(RestTemplate.class);
-		final var captor = ArgumentCaptor.forClass(HttpEntity.class);
-		when(template.exchange(eq(API + "/system/mfa/login"), eq(HttpMethod.POST), captor.capture(), eq(String.class)))
-				.thenReturn(ResponseEntity.ok("{\"required\":true,\"devices\":[{\"id\":1,\"name\":\"phone\",\"type\":\"TOTP\",\"createdDate\":1,\"defaultDevice\":true}]}"));
-		Assertions.assertTrue(client(template).isRequired("junit"));
-		Assertions.assertEquals("junit", captor.getValue().getHeaders().getFirst(MfaClient.HEADER_USER));
+		expectEmpty("/system/mfa/login").andRespond(withSuccess(DEVICES, MediaType.APPLICATION_JSON));
+		expectEmpty("/system/mfa/login").andRespond(withSuccess(DEVICES, MediaType.APPLICATION_JSON));
+		expectEmpty("/system/mfa/login").andRespond(withSuccess(NOT_REQUIRED, MediaType.APPLICATION_JSON));
+		Assertions.assertTrue(client.isRequired("junit"));
 		// The state keeps the public device fields only
-		final var state = client(template).state("junit");
+		final var state = client.state("junit");
 		Assertions.assertTrue(state.required());
 		Assertions.assertTrue(state.devicesJson().contains("\"name\":\"phone\""));
 		Assertions.assertTrue(state.devicesJson().contains("\"defaultDevice\":true"));
 		Assertions.assertFalse(state.devicesJson().contains("createdDate"));
-
-		when(template.exchange(eq(API + "/system/mfa/login"), eq(HttpMethod.POST), any(), eq(String.class)))
-				.thenReturn(ResponseEntity.ok("{\"required\":false}"));
-		Assertions.assertFalse(client(template).isRequired("junit"));
+		Assertions.assertFalse(client.isRequired("junit"));
+		server.verify();
 	}
 
 	@Test
 	void isRequiredFailsClosedExceptWithoutResource() {
-		final var template = mock(RestTemplate.class);
 		// API down: required
-		when(template.exchange(eq(API + "/system/mfa/login"), eq(HttpMethod.POST), any(), eq(String.class)))
-				.thenThrow(new ResourceAccessException("down"));
-		Assertions.assertTrue(client(template).isRequired("junit"));
+		expectEmpty("/system/mfa/login").andRespond(withException(new ConnectException("down")));
 		// Forbidden: required
-		when(template.exchange(eq(API + "/system/mfa/login"), eq(HttpMethod.POST), any(), eq(String.class)))
-				.thenThrow(HttpClientErrorException.create(HttpStatus.FORBIDDEN, "", null, null, null));
-		Assertions.assertTrue(client(template).isRequired("junit"));
+		expectEmpty("/system/mfa/login").andRespond(withStatus(HttpStatus.FORBIDDEN));
 		// Resource not deployed on the API: feature unavailable, not required
-		when(template.exchange(eq(API + "/system/mfa/login"), eq(HttpMethod.POST), any(), eq(String.class)))
-				.thenThrow(HttpClientErrorException.create(HttpStatus.NOT_FOUND, "", null, null, null));
-		Assertions.assertFalse(client(template).isRequired("junit"));
+		expectEmpty("/system/mfa/login").andRespond(withResourceNotFound());
+		// Unknown method on the API: same
+		expectEmpty("/system/mfa/login").andRespond(withStatus(HttpStatus.METHOD_NOT_ALLOWED));
+		Assertions.assertTrue(client.isRequired("junit"));
+		Assertions.assertTrue(client.isRequired("junit"));
+		Assertions.assertFalse(client.isRequired("junit"));
+		Assertions.assertFalse(client.isRequired("junit"));
+		server.verify();
 	}
 
 	@Test
 	void passkey() {
-		final var template = mock(RestTemplate.class);
-		when(template.exchange(eq(API + "/system/mfa/passkey/challenge"), eq(HttpMethod.POST), any(), eq(String.class)))
-				.thenReturn(ResponseEntity.ok("{\"challenge\":\"x\"}"));
-		Assertions.assertEquals("{\"challenge\":\"x\"}", client(template).passkeyChallenge("junit"));
-		when(template.exchange(eq(API + "/system/mfa/passkey/challenge"), eq(HttpMethod.POST), any(), eq(String.class)))
-				.thenThrow(new ResourceAccessException("down"));
-		Assertions.assertNull(client(template).passkeyChallenge("junit"));
-
-		when(template.exchange(eq(API + "/system/mfa/passkey/verify"), eq(HttpMethod.POST), any(), eq(Void.class)))
-				.thenReturn(ResponseEntity.noContent().build());
-		Assertions.assertTrue(client(template).verifyPasskey("junit", "{\"id\":\"c\"}"));
-		when(template.exchange(eq(API + "/system/mfa/passkey/verify"), eq(HttpMethod.POST), any(), eq(Void.class)))
-				.thenThrow(HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "", null, null, null));
-		Assertions.assertFalse(client(template).verifyPasskey("junit", "{\"id\":\"c\"}"));
+		expectEmpty("/system/mfa/passkey/challenge").andRespond(withSuccess("{\"challenge\":\"x\"}", MediaType.APPLICATION_JSON));
+		expectEmpty("/system/mfa/passkey/challenge").andRespond(withException(new ConnectException("down")));
+		expect("/system/mfa/passkey/verify").andExpect(content().string("{\"id\":\"c\"}")).andRespond(withNoContent());
+		expect("/system/mfa/passkey/verify").andRespond(withBadRequest());
+		Assertions.assertEquals("{\"challenge\":\"x\"}", client.passkeyChallenge("junit"));
+		Assertions.assertNull(client.passkeyChallenge("junit"));
+		Assertions.assertTrue(client.verifyPasskey("junit", "{\"id\":\"c\"}"));
+		Assertions.assertFalse(client.verifyPasskey("junit", "{\"id\":\"c\"}"));
+		server.verify();
 	}
 
 	@Test
 	void verify() {
-		final var template = mock(RestTemplate.class);
-		final var captor = ArgumentCaptor.forClass(HttpEntity.class);
-		when(template.exchange(eq(API + "/system/mfa/verify"), eq(HttpMethod.POST), captor.capture(), eq(Void.class)))
-				.thenReturn(ResponseEntity.noContent().build());
-		Assertions.assertTrue(client(template).verify("junit", "123456"));
-		Assertions.assertEquals("{\"code\":\"123456\"}", captor.getValue().getBody());
-		Assertions.assertTrue(client(template).verify("junit", "ABCD", 7));
-		Assertions.assertTrue(captor.getValue().getBody().toString().contains("\"device\":7"));
-		Assertions.assertEquals("junit", captor.getValue().getHeaders().getFirst(MfaClient.HEADER_USER));
-
-		when(template.exchange(eq(API + "/system/mfa/verify"), eq(HttpMethod.POST), any(), eq(Void.class)))
-				.thenThrow(HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "", null, null, null));
-		Assertions.assertFalse(client(template).verify("junit", "000000"));
+		expect("/system/mfa/verify").andExpect(content().string("{\"code\":\"123456\"}")).andRespond(withNoContent());
+		expect("/system/mfa/verify").andExpect(r -> {
+			final var body = ((MockClientHttpRequest) r).getBodyAsString();
+			Assertions.assertTrue(body.contains("\"code\":\"ABCD\""), body);
+			Assertions.assertTrue(body.contains("\"device\":7"), body);
+		}).andRespond(withNoContent());
+		expect("/system/mfa/verify").andRespond(withBadRequest());
+		Assertions.assertTrue(client.verify("junit", "123456"));
+		Assertions.assertTrue(client.verify("junit", "ABCD", 7));
+		Assertions.assertFalse(client.verify("junit", "000000"));
+		server.verify();
 	}
 
 	@Test
 	void stateReportsUnavailability() {
-		final var template = mock(RestTemplate.class);
 		// Forbidden: fail closed, and say the state is unknown
-		when(template.exchange(eq(API + "/system/mfa/login"), eq(HttpMethod.POST), any(), eq(String.class)))
-				.thenThrow(HttpClientErrorException.create(HttpStatus.FORBIDDEN, "", null, null, null));
-		var state = client(template).state("junit");
+		expectEmpty("/system/mfa/login").andRespond(withStatus(HttpStatus.FORBIDDEN));
+		// Unauthorized and the other client errors: same
+		expectEmpty("/system/mfa/login").andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+		expectEmpty("/system/mfa/login").andRespond(withStatus(HttpStatus.CONFLICT));
+		// API down: same
+		expectEmpty("/system/mfa/login").andRespond(withException(new ConnectException("down")));
+		// Resource not deployed: not required, and the state is known
+		expectEmpty("/system/mfa/login").andRespond(withResourceNotFound());
+		// Regular answer, also without body: known
+		expectEmpty("/system/mfa/login").andRespond(withSuccess(NOT_REQUIRED, MediaType.APPLICATION_JSON));
+		expectEmpty("/system/mfa/login").andRespond(withSuccess());
+
+		var state = client.state("junit");
 		Assertions.assertTrue(state.required());
 		Assertions.assertTrue(state.unavailable());
-		// API down: same
-		when(template.exchange(eq(API + "/system/mfa/login"), eq(HttpMethod.POST), any(), eq(String.class)))
-				.thenThrow(new ResourceAccessException("down"));
-		Assertions.assertTrue(client(template).state("junit").unavailable());
-		// Resource not deployed: not required, and the state is known
-		when(template.exchange(eq(API + "/system/mfa/login"), eq(HttpMethod.POST), any(), eq(String.class)))
-				.thenThrow(HttpClientErrorException.create(HttpStatus.NOT_FOUND, "", null, null, null));
-		state = client(template).state("junit");
+		Assertions.assertTrue(client.state("junit").unavailable());
+		Assertions.assertTrue(client.state("junit").unavailable());
+		Assertions.assertTrue(client.state("junit").unavailable());
+		state = client.state("junit");
 		Assertions.assertFalse(state.required());
 		Assertions.assertFalse(state.unavailable());
-		// Regular answer: known
-		when(template.exchange(eq(API + "/system/mfa/login"), eq(HttpMethod.POST), any(), eq(String.class)))
-				.thenReturn(new ResponseEntity<>("{\"required\":false}", HttpStatus.OK));
-		state = client(template).state("junit");
+		state = client.state("junit");
 		Assertions.assertFalse(state.required());
 		Assertions.assertFalse(state.unavailable());
+		state = client.state("junit");
+		Assertions.assertFalse(state.required());
+		Assertions.assertFalse(state.unavailable());
+		server.verify();
 	}
 }

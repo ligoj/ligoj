@@ -3,11 +3,17 @@
  */
 package org.ligoj.app.http.proxy;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -18,21 +24,16 @@ import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.OAuth2User;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseActions;
+import org.springframework.web.client.RestClient;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -47,7 +48,7 @@ class RunAsServletTest {
 
 	private RunAsServlet servlet;
 
-	private RestTemplate restTemplate;
+	private MockRestServiceServer server;
 
 	private MockHttpSession session;
 
@@ -58,8 +59,9 @@ class RunAsServletTest {
 		when(config.getInitParameter("apiEndpoint")).thenReturn(API);
 		when(config.getInitParameter("usernameOAuth2Attribute")).thenReturn("email");
 		servlet.init(config);
-		restTemplate = mock(RestTemplate.class);
-		servlet.setRestTemplate(restTemplate);
+		final var builder = RestClient.builder();
+		server = MockRestServiceServer.bindTo(builder).build();
+		servlet.setRestClient(builder.build());
 		session = new MockHttpSession();
 	}
 
@@ -170,21 +172,24 @@ class RunAsServletTest {
 		Assertions.assertEquals(413, response.getStatus());
 	}
 
-	@SuppressWarnings({ "unchecked", "rawtypes" })
+	/**
+	 * Expect a grant request of the API, as JSON.
+	 */
+	private ResponseActions expectGrant() {
+		return server.expect(requestTo(API + "/system/security/run-as")).andExpect(method(HttpMethod.POST))
+				.andExpect(header("Content-Type", MediaType.APPLICATION_JSON_VALUE))
+				.andExpect(header("Accept", MediaType.APPLICATION_JSON_VALUE));
+	}
+
 	@Test
 	void post() throws Exception {
-		final var entity = ArgumentCaptor.forClass(HttpEntity.class);
-		when(restTemplate.exchange(eq(API + "/system/security/run-as"), eq(HttpMethod.POST), entity.capture(),
-				eq(String.class))).thenReturn(ResponseEntity.ok(GRANT));
-		final var response = new MockHttpServletResponse();
 		final var body = "{\"user\":\"alice\",\"minutes\":10}";
+		expectGrant().andExpect(header("SM_UNIVERSALID", "admin")).andExpect(header("SM_SESSIONID", session.getId()))
+				.andExpect(content().string(body)).andRespond(withSuccess(GRANT, MediaType.APPLICATION_JSON));
+		final var response = new MockHttpServletResponse();
 		servlet.service(post(body), response);
 		Assertions.assertEquals(200, response.getStatus());
-		final var headers = entity.getValue().getHeaders();
-		Assertions.assertEquals("admin", headers.getFirst("SM_UNIVERSALID"));
-		Assertions.assertEquals(session.getId(), headers.getFirst("SM_SESSIONID"));
-		Assertions.assertEquals(MediaType.APPLICATION_JSON, headers.getContentType());
-		Assertions.assertEquals(body, entity.getValue().getBody());
+		server.verify();
 
 		final var json = json(response);
 		Assertions.assertEquals("alice", json.get("user"));
@@ -197,12 +202,10 @@ class RunAsServletTest {
 		Assertions.assertEquals(List.of("DELETE"), runAs.restrictedMethods());
 	}
 
-	@SuppressWarnings({ "unchecked", "rawtypes" })
 	@Test
 	void postOAuth2() throws Exception {
-		final var entity = ArgumentCaptor.forClass(HttpEntity.class);
-		when(restTemplate.exchange(any(String.class), eq(HttpMethod.POST), entity.capture(), eq(String.class)))
-				.thenReturn(ResponseEntity.ok("{\"user\":\"alice\",\"by\":\"admin-id\",\"minutes\":5}"));
+		expectGrant().andExpect(header("SM_UNIVERSALID", "admin@example.com"))
+				.andRespond(withSuccess("{\"user\":\"alice\",\"by\":\"admin-id\",\"minutes\":5}", MediaType.APPLICATION_JSON));
 		final var request = post("{}");
 		final var principal = mock(OAuth2AuthenticationToken.class);
 		final var user = mock(OAuth2User.class);
@@ -212,52 +215,49 @@ class RunAsServletTest {
 		final var response = new MockHttpServletResponse();
 		servlet.service(request, response);
 		Assertions.assertEquals(200, response.getStatus());
-		Assertions.assertEquals("admin@example.com", entity.getValue().getHeaders().getFirst("SM_UNIVERSALID"));
+		server.verify();
 		Assertions.assertEquals(List.of(), ((RunAs) session.getAttribute(RunAs.SESSION_ATTRIBUTE)).restrictedMethods());
 	}
 
 	/**
 	 * The API refusals reach the browser as they are: validation errors, forbidden.
 	 */
-	@SuppressWarnings({ "unchecked", "rawtypes" })
 	@Test
 	void postRefused() throws Exception {
 		final var error = "{\"errors\":{\"user\":[{\"rule\":\"unknown-id\"}]}}";
-		when(restTemplate.exchange(any(String.class), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
-				.thenThrow(HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad Request", HttpHeaders.EMPTY,
-						error.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8));
+		expectGrant().andRespond(withBadRequest().body(error).contentType(MediaType.APPLICATION_JSON));
 		final var response = new MockHttpServletResponse();
 		servlet.service(post("{\"user\":\"bob\",\"minutes\":5}"), response);
 		Assertions.assertEquals(400, response.getStatus());
 		Assertions.assertEquals(error, response.getContentAsString());
 		Assertions.assertTrue(response.getContentType().startsWith("application/json"));
 		Assertions.assertNull(session.getAttribute(RunAs.SESSION_ATTRIBUTE));
+		server.verify();
 	}
 
-	@SuppressWarnings({ "unchecked", "rawtypes" })
 	@Test
 	void postApiUnavailable() throws Exception {
-		when(restTemplate.exchange(any(String.class), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
-				.thenThrow(new ResourceAccessException("down"));
+		expectGrant().andRespond(withException(new ConnectException("down")));
 		final var response = new MockHttpServletResponse();
 		servlet.service(post("{\"user\":\"bob\",\"minutes\":5}"), response);
 		Assertions.assertEquals(503, response.getStatus());
 		Assertions.assertEquals("run-as-unavailable", json(response).get("code"));
 		Assertions.assertNull(session.getAttribute(RunAs.SESSION_ATTRIBUTE));
+		server.verify();
 	}
 
-	@SuppressWarnings({ "unchecked", "rawtypes" })
 	@Test
 	void postInvalidGrant() throws Exception {
-		when(restTemplate.exchange(any(String.class), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
-				.thenReturn(ResponseEntity.ok("{\"user\":\"alice\"}"), ResponseEntity.ok(null),
-						ResponseEntity.ok("{\"user\":\"alice\",\"by\":\"admin-id\"}"));
+		expectGrant().andRespond(withSuccess("{\"user\":\"alice\"}", MediaType.APPLICATION_JSON));
+		expectGrant().andRespond(withSuccess());
+		expectGrant().andRespond(withSuccess("{\"user\":\"alice\",\"by\":\"admin-id\"}", MediaType.APPLICATION_JSON));
 		for (var i = 0; i < 3; i++) {
 			final var response = new MockHttpServletResponse();
 			servlet.service(post("{\"user\":\"bob\",\"minutes\":5}"), response);
 			Assertions.assertEquals(503, response.getStatus());
 			Assertions.assertNull(session.getAttribute(RunAs.SESSION_ATTRIBUTE));
 		}
+		server.verify();
 	}
 
 	@Test

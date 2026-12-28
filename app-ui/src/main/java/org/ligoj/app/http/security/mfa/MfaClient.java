@@ -2,13 +2,11 @@ package org.ligoj.app.http.security.mfa;
 
 import java.util.*;
 
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -29,8 +27,11 @@ public class MfaClient {
 	private final String apiEndpoint;
 	private final ObjectMapper mapper = new ObjectMapper();
 
+	/**
+	 * Client of the API. The transport is explicit: the default one depends on the classpath.
+	 */
 	@Setter
-	private RestTemplate restTemplate = new RestTemplate();
+	private RestClient restClient = RestClient.builder().requestFactory(new SimpleClientHttpRequestFactory()).build();
 
 	/**
 	 * @param apiEndpoint The API REST endpoint, such as <code>http://localhost:8081/ligoj-api/rest</code>.
@@ -86,9 +87,8 @@ public class MfaClient {
 	@SuppressWarnings("unchecked")
 	public MfaState state(final String user) {
 		try {
-			final var response = restTemplate.exchange(apiEndpoint + "/system/mfa/login", HttpMethod.POST,
-					new HttpEntity<>(headers(user)), String.class);
-			final var body = mapper.readValue(Objects.requireNonNullElse(response.getBody(), "{}"), Map.class);
+			final var response = post("/system/mfa/login", user).contentLength(0).retrieve().body(String.class);
+			final var body = mapper.readValue(Objects.requireNonNullElse(response, "{}"), Map.class);
 			if (!Boolean.TRUE.equals(body.get("required"))) {
 				return NOT_REQUIRED;
 			}
@@ -130,8 +130,7 @@ public class MfaClient {
 	 */
 	public String passkeyChallenge(final String user) {
 		try {
-			return restTemplate.exchange(apiEndpoint + "/system/mfa/passkey/challenge", HttpMethod.POST,
-					new HttpEntity<>(headers(user)), String.class).getBody();
+			return post("/system/mfa/passkey/challenge", user).contentLength(0).retrieve().body(String.class);
 		} catch (final RuntimeException e) {
 			log.error("Unable to get a passkey challenge for {}", user, e);
 			return null;
@@ -148,8 +147,7 @@ public class MfaClient {
 	 */
 	public boolean verifyPasskey(final String user, final String assertionJson) {
 		try {
-			restTemplate.exchange(apiEndpoint + "/system/mfa/passkey/verify", HttpMethod.POST,
-					new HttpEntity<>(assertionJson, headers(user)), Void.class);
+			post("/system/mfa/passkey/verify", user).body(assertionJson).retrieve().toBodilessEntity();
 			return true;
 		} catch (final HttpClientErrorException e) {
 			log.info("Passkey verification of {} rejected: {}", user, e.getStatusCode());
@@ -183,8 +181,7 @@ public class MfaClient {
 			if (device != null) {
 				body.put("device", device);
 			}
-			restTemplate.exchange(apiEndpoint + "/system/mfa/verify", HttpMethod.POST,
-					new HttpEntity<>(mapper.writeValueAsString(body), headers(user)), Void.class);
+			post("/system/mfa/verify", user).body(mapper.writeValueAsString(body)).retrieve().toBodilessEntity();
 			return true;
 		} catch (final HttpClientErrorException e) {
 			log.info("MFA verification of {} rejected: {}", user, e.getStatusCode());
@@ -192,11 +189,12 @@ public class MfaClient {
 		}
 	}
 
-	private HttpHeaders headers(final String user) {
-		final var headers = new HttpHeaders();
-		headers.set(HEADER_USER, user);
-		headers.setContentType(MediaType.APPLICATION_JSON);
-		headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-		return headers;
+	/**
+	 * A JSON call of the API on behalf of the user. A call without body must set a zero length: it would be sent as an
+	 * empty chunked body otherwise.
+	 */
+	private RestClient.RequestBodySpec post(final String path, final String user) {
+		return restClient.post().uri(apiEndpoint + path).header(HEADER_USER, user)
+				.contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON);
 	}
 }
