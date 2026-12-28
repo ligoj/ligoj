@@ -344,7 +344,7 @@
                 <dependency>
                     <groupId>org.ligoj.plugin</groupId>
                     <artifactId>plugin-prov</artifactId>
-                    <version>[5.0.1,5.1.0)</version>
+                    <version>[5.0.2,5.1.0)</version>
                 </dependency>
                 <dependency>
                     <groupId>org.ligoj.plugin</groupId>
@@ -427,7 +427,7 @@
                 <dependency>
                     <groupId>org.ligoj.plugin</groupId>
                     <artifactId>plugin-id-ldap</artifactId>
-                    <version>[5.0.8,5.1.0)</version>
+                    <version>[5.0.9,5.1.0)</version>
                     <scope>runtime</scope>
                 </dependency>
                 <dependency>
