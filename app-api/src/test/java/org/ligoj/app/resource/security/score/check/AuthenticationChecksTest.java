@@ -610,6 +610,22 @@ class AuthenticationChecksTest extends AbstractServerTest {
 	}
 
 	@Test
+	void mixedPermissionsCopies() {
+		// The same authorization stored several times counts once, wildcard included
+		final var r1 = role("SCORE-R1");
+		for (var i = 0; i < 3; i++) {
+			authorization(r1, AuthorizationType.API, ".*", null);
+		}
+		Assertions.assertEquals(PASS, mixedPermissions.evaluate(ctx(null)).status());
+		for (var i = 0; i < 25; i++) {
+			authorization(r1, AuthorizationType.API, "^rest/x", "GET");
+		}
+		final var r = mixedPermissions.evaluate(ctx(null));
+		Assertions.assertEquals(List.of("SCORE-R1 api GET ^rest/x"), r.items());
+		Assertions.assertEquals(1, r.total());
+	}
+
+	@Test
 	void mixedPermissionsNoWildcard() {
 		em.createQuery("DELETE FROM SystemAuthorization").executeUpdate();
 		Assertions.assertEquals(NA, mixedPermissions.evaluate(ctx(null)).status());

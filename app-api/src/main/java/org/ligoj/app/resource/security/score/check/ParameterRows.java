@@ -28,7 +28,7 @@ public class ParameterRows {
 	 */
 	public List<ParameterRow> all(final ScoreContext context) {
 		return context.memo("parameter-rows", () -> em.createQuery("SELECT new " + ParameterRow.class.getName()
-				+ "(p.id, p.secured, p.type, v.data, v.external, n.id, s.id) FROM ParameterValue v JOIN v.parameter p"
+				+ "(p.id, p.secured, p.type, v.data, v.external, n.id, s.id, s.project.id) FROM ParameterValue v JOIN v.parameter p"
 				+ " LEFT JOIN v.node n LEFT JOIN v.subscription s", ParameterRow.class).getResultList());
 	}
 }

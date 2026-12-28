@@ -252,6 +252,8 @@ The ordered implied security levels:
 
 All work with a `deny all` by default.
 
+The [security score](#security-score) checks the hardening of a running installation, and tells what to fix first.
+
 ### Vocabulary
 
 Many terms are used in this documentation and the definitions will make the explanations lighter:
@@ -390,14 +392,24 @@ Pre-authentication is an authentication performed by a trusted security componen
 headers in the forwarded request to the `ligoj-ui` container.
 
 The `PreAuth` filter, can be enabled by the arguments `-Dsecurity.pre-auth-principal=${HEADER_PRINCIPAL}` and `-Dsecurity.pre-auth-credentials=${HEADER_CREDENTIAL}` of `ligoj-ui` at launch time only.
-When these arguments are empty, the `PreAuth` filter is not enabled. When enabled, the corresponding header must be included in the incoming request, otherwise the response will be a `401` error.
+When these arguments are empty, the `PreAuth` filter is not enabled. When enabled, both headers must be included in the incoming request, otherwise the response will be a `401` error.
+Both arguments go together: `ligoj-ui` does not start with the principal header only.
+
+**Warning:** `ligoj-ui` requires the credentials header, but does not verify its value. `Trusted` ignores it, and `Rest` sends it to the identity provider as the password of the user, which
+[plugin-id-cognito](https://github.com/ligoj/plugin-id-cognito) accepts when it is not blank. Anyone reaching `ligoj-ui` directly could then forge an identity:
+
+- Make sure the network only lets the trusted component reach `ligoj-ui`.
+- Make sure this component overwrites both headers of the client requests.
+
+See also [pre-authentication scenarios](https://docs.spring.io/spring-security/reference/servlet/authentication/preauth.html) of Spring Security, and how an
+[AWS load balancer signs the user claims](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html#user-claims-encoding).
 
 You should use the right [plugin-id](https://github.com/ligoj/plugin-id) implementation to get the user details.
 
 | Property                      | Role                                                                         | Sample                                                |
 | ----------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------- |
 | security.pre-auth-principal   | Request header name containing the identity of the authenticated user        | -Dsecurity.pre-auth-principal=SM_USER                 |
-| security.pre-auth-credentials | Request header name containing the token to verify                           | -Dsecurity.pre-auth-credentials=SM_TOKEN              |
+| security.pre-auth-credentials | Request header name containing the token. Required, its value is not verified | -Dsecurity.pre-auth-credentials=SM_TOKEN              |
 | security.pre-auth-logout      | Optional logout relative or absolute URL when user requests to be logged out | -Dsecurity.pre-auth-logout="https://signin.sample.com |
 
 For AWS Cognito placed on an ALB, use [plugin-id-cognito](https://github.com/ligoj/plugin-id-cognito), and these properties:
@@ -502,13 +514,41 @@ Timeline:
 - The user POSTs an HTTP request to `http://$ligoj-ui/login` with the credentials
 - The security provider is selected according to the `security` configuration property, so `org.ligoj.app.http.security.RestAuthenticationProvider` for this case.
 - The security provider POSTs the login credentials to the endpoint defined by `ligoj.sso.url`.
-- By default, this endpoint is ``${ligoj.endpoint.api.url}/security/login` which will delegate the authentication to the defined `plugin:id` node designated by the `feature:iam:node:primary`
+- By default, this endpoint is `${ligoj.endpoint.api.url}/security/login` which will delegate the authentication to the defined `plugin:id` node designated by the `feature:iam:node:primary`
   configuration.
 - The plugin node proceeds to validate the credentials.
 - A `204` HTTP response is expected for a success. Any other response is considered as an authentication failure.
 - The Java `HttpSession` is created in `ligoj-ui` container, with optional custom principal name (set by `X-Real-User` response header)
-- If a concurrency limit (`security.max-sessions`) is reached for this principal, the oldest session is invalidated.
-- The `JSSESSIONID` cookie and other cookies optionally set by the plugin are forwarded back to the browser.
+- If the concurrency limit (`security.max-sessions`, `1` by default) is reached for this principal, the oldest session is invalidated.
+- The `JSESSIONID` cookie and other cookies optionally set by the plugin are forwarded back to the browser.
+
+### Multi-factor authentication
+
+Users can protect their login with a second factor: an authenticator application giving time-based codes (TOTP), or a passkey (WebAuthn). Each user manages their devices from their profile page.
+
+- A user with at least one device verifies a code or a passkey after each login, whatever the login mode. Without any device, the login completes as usual: the second factor is never imposed.
+- With an external login, `OAuth2Bff` or [pre-authentication](#pre-authenticated-access), prefer the second factor of the identity provider.
+- When the API cannot tell whether a second factor is required, the login is refused.
+- After 5 failed verifications, the UI ends the session. The API also locks the verification of codes after `ligoj.mfa.max-attempts` consecutive failures, until 15 minutes without any attempt.
+- The secrets of the devices are encrypted in the database with the [master password](#master-password).
+
+| Setting                  | Container | Default            | Role                                                                                                                                     |
+| ------------------------ | --------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `security.mfa.enabled`   | UI        | `true`             | `false` ignores the devices of the users: the password alone opens the session.                                                          |
+| `ligoj.mfa.rp-id`        | API       | `localhost`        | Domain of the passkeys, such as `ligoj.sample.com`. **Set it in production** before the first passkey: changing it afterwards voids them. |
+| `ligoj.mfa.origins`      | API       | From the domain    | Comma separated origins accepted for the passkeys. By default, the HTTPS origins of the domain and of its sub-domains.                   |
+| `ligoj.mfa.issuer`       | API       | `Ligoj`            | Name shown by the authenticator applications.                                                                                            |
+| `ligoj.mfa.max-attempts` | API       | `5`                | Consecutive failures locking the verification of codes.                                                                                  |
+
+The `mfa` and `mfa-admins` checks of the [security score](#security-score) follow this feature.
+
+### Security score
+
+The **Security** card of the **Administration › Information** page rates the hardening of the installation from 0 to 100, with 43 checks: authentication, secrets, transport, plugins and platform.
+Each check tells its objective, its findings, why it matters, how to fix it, and its references.
+
+The score, its caps and each check are documented in [docs/security-score.md](docs/security-score.md). Only the administrators can read it, also
+[from a script](docs/security-score.md#reading-the-score-from-a-script).
 
 ### Run-as
 
@@ -530,7 +570,7 @@ An administrator can act as another user, to see and do what this user sees and 
 
 | Setting                            | Default | Role                                                                                                                                  |
 | ---------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `ligoj.run-as.browser.max-minutes` | `20`    | Longest browser run-as, in minutes. `0` or less disables the browser run-as. Above 20 lowers the security score, see `run-as-duration`. |
+| `ligoj.run-as.browser.max-minutes` | `20`    | Longest browser run-as, in minutes. `0` or less disables the browser run-as. Above 20 lowers the security score, see [`run-as-duration`](docs/security-score.md#run-as-duration). |
 | `ligoj.run-as.restricted-methods`  | empty   | HTTP methods refused on every run-as request, browser or API key, comma separated, such as `DELETE,PUT`. Empty means no restriction.   |
 
 Both settings are read from the Ligoj configuration, else from the API Spring properties or environment.
@@ -641,6 +681,54 @@ cryptoHelper.encrypt(value);
 cryptoHelper.decryptAsNeeded(value);
 cryptoHelper.decrypt(value);
 ```
+
+### Master password
+
+The master password of `ligoj-api` encrypts the secrets of the database: the secured configuration values and parameter values, the API tokens and the MFA devices. It also decrypts the `ENC(...)`
+values of the properties files. `ligoj-ui` decrypts nothing, and does not use it.
+
+It is read at startup from the first defined source:
+
+| Order | Source                                                                                                       | Security score                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| 1     | OpenBao or HashiCorp Vault, with the `app.crypto.vault.*` settings. It is then the only source.              | Passes                                               |
+| 2     | System property `app.crypto.password`                                                                        | Fails: it shows in the process list                  |
+| 3     | `app.crypto.password` of a properties file                                                                   | Fails: it is in clear text on the disk               |
+| 4     | Environment variable `APP_CRYPTO_PASSWORD`                                                                   | Partial                                              |
+| 5     | Key file, named by the property `app.crypto.file`, else by the environment variable `APP_CRYPTO_FILE`        | Partial                                              |
+
+**Warning:** the Docker image sets the system property to the public default, with `CRYPTO="-Dapp.crypto.password=public"`. As long as this variable is not replaced, `APP_CRYPTO_PASSWORD` and the
+key file are ignored. `compose.yml` also restores this default when `LIGOJ_API_CRYPTO` is empty.
+
+#### Replace the master password
+
+Never replace the master password of an existing installation by hand: all the stored secrets would become unreadable. Rotate it, from a key file such as below, in a quiet period.
+
+1. Back up the database, then write the current password in a file of the Ligoj home, readable by the container user only:
+
+   ```bash
+   podman exec ligoj-api sh -c 'umask 077; printf public > /home/ligoj/master.key'
+   ```
+
+2. Read the password from this file, then restart `ligoj-api`. The value is the `CRYPTO` variable of the container, or `LIGOJ_API_CRYPTO` with Compose:
+
+   ```bash
+   LIGOJ_API_CRYPTO=-Dapp.crypto.file=/home/ligoj/master.key
+   ```
+
+3. Rotate, as an administrator. A new random password replaces the content of the file, and the stored secrets are encrypted again:
+
+   ```bash
+   curl -X POST -H "x-api-user: $LIGOJ_USER" -H "x-api-key: $LIGOJ_API_KEY" \
+     "https://ligoj.sample.com/ligoj/rest/system/configuration/crypto/rotate"
+   ```
+
+4. Read the answer. `count` is the number of values encrypted again. `secret` is only there when the new password **could not be saved**, such as with a system property or an environment variable:
+   store it in this source before the next restart, as it is not kept anywhere else. `properties` lists the `ENC(...)` values of the properties files to encrypt again by hand.
+5. Enter again the secured parameter values of the nodes and the subscriptions: the rotation covers the configuration, the API tokens and the MFA devices only.
+   The [`secured-values`](docs/security-score.md#secured-values) check lists the remaining ones.
+
+The connection to OpenBao and the details of the rotation are documented in [bootstrap](https://github.com/ligoj/bootstrap/blob/master/README.md#architecture).
 
 ### External parameter values
 
@@ -900,6 +988,18 @@ every actuator endpoint is available in the UI under **System → Information �
 | `manage/info`   | Application, Java and OS build information.                   |
 | `manage/sbom`   | Software Bill of Materials (SBOM) exposed by Spring Actuator. |
 
+All the endpoints of `ligoj-api` are exposed by default, and `env` and `configprops` show the actual values, passwords included. Two checks of the [security score](#security-score) follow them:
+[`actuator-values`](docs/security-score.md#actuator-values) and [`actuator-heapdump`](docs/security-score.md#actuator-heapdump). To harden them, add these options to `CUSTOM_OPTS` of `ligoj-api`:
+
+```bash
+-Dmanagement.endpoint.env.show-values=NEVER
+-Dmanagement.endpoint.configprops.show-values=NEVER
+-Dmanagement.endpoints.web.exposure.exclude=heapdump
+```
+
+See also the [endpoints](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html) and the
+[loggers](https://docs.spring.io/spring-boot/reference/actuator/loggers.html) of Spring Boot.
+
 These endpoints are only reachable directly when the API container is exposed (development):
 
 ```bash
@@ -924,7 +1024,7 @@ Constraints are:
 
 - API tokens are scoped to a user. No user (even administrators) can list or see these tokens
 - Business key of a token is its `name`, unique for a user and case sensitive
-- The API key hash is stored in the database, not the actual API key.
+- The database holds a hash of the API key, checked at each call, and the key encrypted with the [master password](#master-password), so its owner can read it again.
 - An optional expiration date can be set. Expired tokens cannot be used, and are daily purged by default with this CRON expression `0 0 4 * * ?`. This can be overridden with `api.token.purge`
   property.
 - Expired tokens are neither listed nor returned even if they have not yet been physically deleted.
@@ -934,9 +1034,14 @@ Constraints are:
 API generation:
 
 - A random `128` characters string is generated. Can be overridden with `api.token.length` property. This is the actual value returned to the principal.
-- A hash is generated from the token's name and principal's name with `SHA-512` algorithm. Can be overridden with `api.token.digest` property.
-- A `SHA-1` hash is created from the principal's name, the previous hash, and a secret from `api.token.secret`. There are `31` iterations, this can be overridden with `api.token.iterations` property.
-- The `SHA-1` hash is then encrypted with `DESede` algorithm. Can be overridden with `api.token.digest` property. This is the actual value stored in the database.
+- Its `SHA-512` hash is stored. The algorithm can be overridden with `api.token.digest` property.
+- Its value is encrypted with the master password, and stored. A [rotation of the master password](#replace-the-master-password) encrypts it again.
+
+The previous versions encrypted this value with `DESede` and a key derived from `api.token.secret`. These tokens are still accepted, and are encrypted again with the master password at startup. The
+properties `api.token.secret`, `api.token.iterations` and `api.token.crypt` are only used to read them.
+
+The [security score](#security-score) follows the expiration and the storage of the tokens: [`api-tokens`](docs/security-score.md#api-tokens),
+[`admin-api-tokens`](docs/security-score.md#admin-api-tokens), [`initial-token`](docs/security-score.md#initial-token) and [`api-token-secret`](docs/security-score.md#api-token-secret).
 
 See `ApiTokenResource` for more details.
 
@@ -1673,7 +1778,7 @@ sudo docker logs -f ligoj-api
 
 | Docker env   | Default value                  | Note                                                                             |
 | ------------ | ------------------------------ | -------------------------------------------------------------------------------- |
-| CRYPTO       | `-Dapp.crypto.password=public` | Secret AES configuration.                                                        |
+| CRYPTO       | `-Dapp.crypto.password=public` | Source of the [master password](#master-password). **Replace it**                |
 | CONTEXT      | `ligoj`                        | Context, without starting '/'                                                    |
 | SERVER_HOST  | `127.0.0.1`                    | IP of the listening socket. Should be loopback only to accept UI network         |
 | SERVER_PORT  | `8081`                         | Passed to server listening port and exposed port.                                |
@@ -2014,8 +2119,8 @@ xdg-open http://localhost:8080/ligoj 2>/dev/null || true
 | LIGOJ_API_SERVER_HOST  | api     | RUN   | `0.0.0.0`                             | Bind address of the API inside the compose network. The UI container needs it reachable. |
 | LIGOJ_API_JAVA_OPTIONS | api     | RUN   | `-Duser.timezone=UTC`                 |                                                                                                                              |
 | LIGOJ_WEB_JAVA_OPTIONS | web     | RUN   | `-Duser.timezone=UTC -Dsecurity=Rest` |                                                                                                                              |
-| LIGOJ_API_CRYPTO       | api     | RUN   | `-Dapp.crypto.password=public`        | Double encryption feature                                                                                                    |
-| LIGOJ_WEB_CRYPTO       | web     | RUN   | `-Dapp.crypto.password=public`        | Double encryption feature                                                                                                    |
+| LIGOJ_API_CRYPTO       | api     | RUN   | `-Dapp.crypto.password=public`        | Source of the [master password](#master-password). **Replace it**. An empty value restores the default                       |
+| LIGOJ_WEB_CRYPTO       | web     | RUN   | `-Dapp.crypto.password=public`        | No effect: the UI decrypts nothing                                                                                           |
 | LIGOJ_API_CUSTOM_OPTS  | api     | RUN   | ``                                    | Additional Java properties, merged with `LIGOJ_API_JAVA_OPTIONS`                                                             |
 | LIGOJ_WEB_CUSTOM_OPTS  | web     | RUN   | ``                                    | Additional Java properties, merged with `LIGOJ_WEB_JAVA_OPTIONS`                                                             |
 | LIGOJ_BUILD_PLATFORM   | app-*   | BUILD | `linux/amd64`                         | Docker build platform.                                                                                                       |
@@ -2444,7 +2549,7 @@ The `PluginsClassLoader` verifies every installed plugin JAR before it joins the
 | `SIGNED`   | Valid and complete signature, but the certificate is not trusted (or no truststore is configured).  |
 | `VERIFIED` | Valid signature whose certificate is pinned in — or chains to — the configured truststore.          |
 
-See [API container properties](#API-Container-properties) `ligoj.plugin.signature.*` to configure the behaviors.
+See [API container properties](#api-container-properties) `ligoj.plugin.signature.*` to configure the behaviors.
 
 The simplest deployment is therefore to drop the truststore as `plugin-vendors.p12` inside the `LIGOJ_HOME` directory of the `ligoj-api` container — no property needed, see
 the [data directory preparation](#preparation-of-the-ligoj-data-directory). The startup log states whether the truststore was read (
@@ -2639,13 +2744,14 @@ Java properties (injected in `CUSTOM_OPTS` with `-Dxxx=yyyy`) and Spring-Boot pr
 | Name                                                  | Default value                            | Note                                                                                                 |
 | ----------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | api.token.purge                                       | `0 0 4 * * ?`                            | CRON expression for expired API tokens purge. See [API Token](#api-tokens) section.                  |
-| api.token.iterations                                  | `31`                                     | API token hash iterations. See [API Token](#api-tokens) section.                                     |
+| api.token.iterations                                  | `31`                                     | Only used to read the tokens of the previous versions. See [API Token](#api-tokens) section.         |
 | api.token.digest                                      | `SHA-512`                                | API token hash algorithm. See [API Token](#api-tokens) section.                                      |
 | api.token.length                                      | `128`                                    | API token length. See [API Token](#api-tokens) section.                                              |
-| api.token.crypt                                       | `DESede`                                 | API token encryption algorithm. See [API Token](#api-tokens) section.                                |
-| api.token.secret                                      | `secret`                                 | Secret file location. Can also be defined in `APP_CRYPTO_FILE`environment variable.                  |
-| app.crypto.file                                       |                                          | Secret file location. Can also be defined in `APP_CRYPTO_FILE`environment variable.                  |
-| app.crypto.password                                   |                                          | Secret value. Can also be defined in `APP_CRYPTO_PASSWORD`environment variable.                      |
+| api.token.crypt                                       | `DESede`                                 | Only used to read the tokens of the previous versions. See [API Token](#api-tokens) section.         |
+| api.token.secret                                      |                                          | Only used to read the tokens of the previous versions. See [API Token](#api-tokens) section.         |
+| app.crypto.file                                       |                                          | File holding the master password. Also `APP_CRYPTO_FILE`. See [Master password](#master-password).   |
+| app.crypto.password                                   |                                          | Master password. Also `APP_CRYPTO_PASSWORD`. See [Master password](#master-password).                |
+| app.crypto.vault.*                                    |                                          | OpenBao or Vault connection of the master password. See [Master password](#master-password).         |
 | cache.location                                        | `classpath:META-INF/hazelcast-local.xml` | Custom Hazelcast configuration file location                                                         |
 | cache.${cache_name}.ttl                               |                                          | For each cache, default TTL can be adjusted.                                                         |
 | cache.${cache_name}.cron                              |                                          | For each cache, fixed expiry times as a Spring CRON expression in the server time zone, such as `0 0 3 * * *`. Takes precedence over the TTL. The identity caches `id-ldap-data` and `id-cognito-data` also run their full reads at these times. |
@@ -2678,6 +2784,10 @@ Java properties (injected in `CUSTOM_OPTS` with `-Dxxx=yyyy`) and Spring-Boot pr
 | jpa.log_queries_slower_than_ms                        | `0`                                      | Minimal cost of logged slow Hibernate queries. `0`to disable it.                                     |
 | jpa.generate_statistics                               | `false`                                  | When `true` Hibernate statistics are logged.                                                         |
 | management.context-path                               | `/manage`                                |                                                                                                      |
+| management.endpoint.configprops.show-values           | `ALWAYS`                                 | `NEVER` masks the values. See [Management endpoints](#management-endpoints).                         |
+| management.endpoint.env.show-values                   | `ALWAYS`                                 | `NEVER` masks the values. `WHEN_AUTHORIZED` shows them to `management.endpoint.env.roles` only.      |
+| management.endpoints.web.exposure.include             | `*`                                      | Exposed endpoints, comma separated.                                                                  |
+| management.endpoints.web.exposure.exclude             |                                          | Endpoints never exposed, such as `heapdump`.                                                         |
 | management.security.roles                             | `USER`                                   | Default RBAC role assigned to new users.                                                             |
 | ligoj.hook.path                                       | `^$`                                     | Comma separated RegEx. See [Hook](#hook).                                                            |
 | ligoj.hook.timeout                                    | `30`                                     | Default hook timeout in seconds. See [Hook](#hook).                                                  |
@@ -2692,6 +2802,7 @@ Java properties (injected in `CUSTOM_OPTS` with `-Dxxx=yyyy`) and Spring-Boot pr
 | ligoj.log.file.name                                   | `./api-rolling.log`                      | File inside `LIGOJ_HOME` directory                                                                   |
 | ligoj.log.file.size                                   | `10 MB`                                  | Max log file size                                                                                    |
 | ligoj.log.file.enabled                                | `true`                                   | Enablement of log file                                                                               |
+| ligoj.mfa.*                                           |                                          | See [Multi-factor authentication](#multi-factor-authentication).                                     |
 | ligoj.name                                            | `Ligoj`                                  | Applicatio name displayed to authenticated users in about, titles, etc.                              |
 | ligoj.parameter.external.pattern                      | `secret/data/ligoj/${parameter}`         | Allowed OpenBao paths of the external parameter values. See [External parameter values](#external-parameter-values). |
 | ligoj.plugin.enabled                                  | `true`                                   | When false, plugins are not loaded and their state is not updated                                    |
@@ -2699,6 +2810,7 @@ Java properties (injected in `CUSTOM_OPTS` with `-Dxxx=yyyy`) and Spring-Boot pr
 | ligoj.plugin.install                                  | ``                                       | List plugin identifiers to automatically install at start time: `p1,p2,...`.                         |
 |                                                       |                                          | Updates are performed according to the `ligoj.plugin.update` option                                  |
 | ligoj.plugin.repository                               | `central`                                | Repository identifier used to query plugin installation or update. May be `central` or `nexus`       |
+| ligoj.run-as.*                                        |                                          | See [Run-as](#run-as).                                                                               |
 | ligoj.plugin.signature.truststore                     | `${ligoj.home}/plugin-vendors.p12`       | PKCS12/JKS file of the trusted vendor certificates (no private key). Required for `VERIFIED`.        |
 | ligoj.plugin.signature.truststore.password            | `changeit`                               | PKCS12/JKS truststore file password.                                                                 |
 | ligoj.plugin.signature.required                       | `false`                                  | When `true`, the plug-ins not `VERIFIED` (`SIGNED` or without signature) are ignored                 |
@@ -2720,7 +2832,8 @@ Java properties (injected in `CUSTOM_OPTS` with `-Dxxx=yyyy`) and Spring-Boot pr
 | Name                                                              | Default value                              | Note                                                                                                                                                                                                                                                                    |
 | ----------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | security                                                          | `Rest`                                     | Security provider to handle stateful session. Values are `Trusted`, `Rest` and `OAuth2Bff`.                                                                                                                                                                             |
-| security.max-sessions                                             | `-1`                                       | Maximum number of concurrent sessions allowed. `-1` means unlimited sessions                                                                                                                                                                                            |
+| security.max-sessions                                             | `1`                                        | Maximum number of concurrent sessions of a user: beyond it, the oldest one ends. `-1` means unlimited sessions.                                                                                                                                                         |
+| security.mfa.enabled                                              | `true`                                     | Second factor of the users having a device. See [Multi-factor authentication](#multi-factor-authentication).                                                                                                                                                            |
 | ligoj.cors.origin                                                 | `*`                                        | `Access-Control-Allow-Origin` echoed by the backend proxy responses (`/rest`, `/manage`, `/main`). `*` is safe as no `Access-Control-Allow-Credentials` is sent. For a Vite dev server calling the backend directly, set the Vite origin, e.g. `http://localhost:5173`. |
 | server.servlet.session.cookie.same-site                           | `lax`                                      | `SameSite` of the session cookie. `lax` keeps it off cross-site state-changing requests (CSRF protection) while OAuth2 redirect logins keep working.                                                                                                                    |
 | server.servlet.session.cookie.http-only                           | `true`                                     | Keeps the session cookie out of JavaScript reach (XSS hardening).                                                                                                                                                                                                       |
@@ -2731,9 +2844,11 @@ Java properties (injected in `CUSTOM_OPTS` with `-Dxxx=yyyy`) and Spring-Boot pr
 | app-env                                                           | `auto`                                     | Suffix for index/login HTML files (`-prod`, `auto`, or empty). `auto` guesses it from how the app is started.                                                                                                                                                           |
 | log.http                                                          | `info`                                     | When `debug`, all HTTP queries are logged (larger log file).                                                                                                                                                                                                            |
 | log.level                                                         | `info`                                     | Log verbosity of internal components (Spring, Jetty).                                                                                                                                                                                                                   |
+| log4j2.jetty.http.level                                           | `warn`                                     | System property. `debug` traces the HTTP exchanges, session cookies included: never in production.                                                                                                                                                                      |
 | security.pre-auth-principal                                       |                                            | Request header name containing the identity of the authenticated user. Sample `X-Amzn-Oidc-Identity`                                                                                                                                                                    |
-| security.pre-auth-credentials                                     |                                            | Request header name containing the token to verify Sample `X-Amzn-Oidc-Accesstoken`                                                                                                                                                                                     |
+| security.pre-auth-credentials                                     |                                            | Request header name containing the token. Required with the previous one, its value is not verified. Sample `X-Amzn-Oidc-Accesstoken`                                                                                                                                   |
 | security.pre-auth-logout                                          |                                            | Optional logout relative or absolute URL when user requests to be logged out. Sample `https://signin.sample.com`                                                                                                                                                        |
+| security.pre-auth-cookies                                         |                                            | Comma separated names of the cookies removed at logout, such as the session cookies of the authenticating proxy.                                                                                                                                                        |
 | javax.net.ssl.trustStore                                          |                                            | SSL truststore file path for SSL connection like Keycloak. Sample `/home/ligoj/ligoj-ui.jks`                                                                                                                                                                            |
 | ligoj.log.file.name                                               | `./ui-rolling.log`                         | File inside `LIGOJ_HOME` directory.                                                                                                                                                                                                                                     |
 | ligoj.log.file.size                                               | `10 MB`                                    | Max log file size                                                                                                                                                                                                                                                       |

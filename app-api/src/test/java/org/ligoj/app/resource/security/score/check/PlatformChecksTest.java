@@ -9,10 +9,16 @@ import static org.ligoj.app.resource.security.score.CheckStatus.PARTIAL;
 import static org.ligoj.app.resource.security.score.CheckStatus.PASS;
 import static org.ligoj.app.resource.security.score.CheckStatus.UNKNOWN;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
+import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +41,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.hazelcast.config.Config;
+import com.hazelcast.config.XmlConfigBuilder;
 import com.hazelcast.core.HazelcastInstance;
 
 /**
@@ -357,6 +364,31 @@ class PlatformChecksTest extends AbstractServerTest {
 		}
 		// The running instances by default
 		Assertions.assertNotNull(new CacheNetworkCheck().instances.get());
+	}
+
+	/**
+	 * Return the code blocks of a check in the documentation: the UI shows the same samples.
+	 */
+	private List<String> samples(final String id) throws IOException {
+		final var doc = Files.readString(Path.of("../docs/security-score.md"));
+		final var section = StringUtils.substringBefore(StringUtils.substringAfter(doc, "\n### `" + id + "`\n"), "\n##");
+		return Pattern.compile("\n {2}```\\w+\n(.*?)\n {2}```", Pattern.DOTALL).matcher(section).results()
+				.map(r -> r.group(1)).toList();
+	}
+
+	@Test
+	void documentedSamplesComply() throws IOException {
+		for (final var check : List.of(hookPath, filePath)) {
+			check.home = () -> Path.of("/home/ligoj");
+			final var pattern = StringUtils.strip(StringUtils.substringAfter(samples(check.id()).getFirst(), "--value "), "'\"");
+			Assertions.assertTrue(pattern.startsWith("^/home/"), pattern);
+			configuration.put("hook-path".equals(check.id()) ? "ligoj.hook.path" : "ligoj.file.path", pattern);
+			Assertions.assertEquals(PASS, check.evaluate(ctx(null)).status(), pattern);
+		}
+		final var cache = new CacheNetworkCheck();
+		final var config = new XmlConfigBuilder(IOUtils.toInputStream(samples(cache.id()).getFirst(), StandardCharsets.UTF_8)).build();
+		cache.instances = () -> List.of(instance("sample", config));
+		Assertions.assertEquals(PASS, cache.evaluate(ctx(null)).status());
 	}
 
 	private SpringProfileCheck profile(final String... profiles) {

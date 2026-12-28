@@ -15,17 +15,18 @@ import org.ligoj.app.model.ParameterType;
  * @param external     The external source, <code>null</code> when {@link #data} is the value.
  * @param node         The owning node identifier, <code>null</code> for a subscription value.
  * @param subscription The owning subscription identifier, <code>null</code> for a node value.
+ * @param project      The project identifier of the owning subscription, <code>null</code> for a node value.
  */
 public record ParameterRow(String parameter, boolean secured, ParameterType type, String data, String external,
-		String node, Integer subscription) {
+		String node, Integer subscription, Integer project) {
 
 	/**
 	 * Return the owner, as shown in the check items.
 	 *
-	 * @return The node identifier, or <code>subscription/</code> followed by the subscription identifier.
+	 * @return The node identifier, or <code>project/&lt;id&gt;/subscription/&lt;id&gt;</code>.
 	 */
 	public String owner() {
-		return node == null ? "subscription/" + subscription : node;
+		return node == null ? "project/" + project + "/subscription/" + subscription : node;
 	}
 
 	/**

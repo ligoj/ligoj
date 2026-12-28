@@ -19,6 +19,8 @@ import org.ligoj.app.model.Node;
 import org.ligoj.app.model.Parameter;
 import org.ligoj.app.model.ParameterType;
 import org.ligoj.app.model.ParameterValue;
+import org.ligoj.app.model.Project;
+import org.ligoj.app.model.Subscription;
 import org.ligoj.app.resource.security.score.CheckCategory;
 import org.ligoj.app.resource.security.score.ScoreContext;
 import org.ligoj.bootstrap.core.crypto.CryptoHelper;
@@ -141,8 +143,9 @@ class SecretValueChecksTest extends AbstractServerTest {
 
 	@Test
 	void owner() {
-		Assertions.assertEquals("service:test:n1", new ParameterRow("p", true, ParameterType.TEXT, "d", null, "service:test:n1", null).owner());
-		Assertions.assertEquals("subscription/5", new ParameterRow("p", true, ParameterType.TEXT, "d", null, null, 5).owner());
+		Assertions.assertEquals("service:test:n1", new ParameterRow("p", true, ParameterType.TEXT, "d", null, "service:test:n1", null, null).owner());
+		Assertions.assertEquals("project/3/subscription/5",
+				new ParameterRow("p", true, ParameterType.TEXT, "d", null, null, 5, 3).owner());
 	}
 
 	@Test
@@ -154,6 +157,27 @@ class SecretValueChecksTest extends AbstractServerTest {
 		Assertions.assertEquals(PARTIAL, r.status());
 		Assertions.assertEquals(2d / 3, r.ratio(), 1e-9);
 		Assertions.assertEquals(List.of("service:test:n1 service:test:password"), r.items());
+	}
+
+	@Test
+	void securedValueOfSubscription() {
+		final var project = new Project();
+		project.setName("Score project");
+		project.setPkey("score-project");
+		project.setTeamLeader(DEFAULT_USER);
+		em.persist(project);
+		final var subscription = new Subscription();
+		subscription.setProject(project);
+		subscription.setNode(em.find(Node.class, "service:test:n1"));
+		em.persist(subscription);
+		final var value = new ParameterValue();
+		value.setSubscription(subscription);
+		value.setParameter(password());
+		value.setData("plain-secret-1");
+		em.persist(value);
+		// The project tells where to find the subscription
+		Assertions.assertEquals(List.of("project/" + project.getId() + "/subscription/" + subscription.getId() + " " + PASSWORD),
+				securedValues.evaluate(ctx()).items());
 	}
 
 	@Test

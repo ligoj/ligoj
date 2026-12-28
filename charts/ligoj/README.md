@@ -85,6 +85,22 @@ helm install ligoj ./charts/ligoj \
   PVC-backed by default so plugin installations survive restarts. The UI home
   is transient (`emptyDir`).
 
+## Hardening
+
+The [security score](../../docs/security-score.md) of **Administration › Information** rates a running release. With this chart:
+
+- `crypto.password` replaces the public default for a new release only. For an existing one,
+  [rotate the master password](../../DOC.md#replace-the-master-password), then store the returned `secret` in the
+  Secret before the next restart of the API: nothing else keeps it.
+- The chart gives the master password as a system property, so
+  [`master-store`](../../docs/security-score.md#master-store) fails. The `app.crypto.vault.*` settings in
+  `api.customOpts` read it from OpenBao or Vault instead. Prefer `app.crypto.vault.token-file` to
+  `app.crypto.vault.token`, which would show in the process list too.
+- The API listens on all the addresses of its pod, so [`api-exposure`](../../docs/security-score.md#api-exposure) is
+  partial. Restrict its port to the UI pods with a
+  [network policy](https://kubernetes.io/docs/concepts/services-networking/network-policies/), which the chart does not
+  create.
+
 ## Limitations
 
 - The bundled database is a convenience for evaluation: single replica, no

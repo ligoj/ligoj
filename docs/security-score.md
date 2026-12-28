@@ -1,37 +1,116 @@
 # Security score
 
 The security score rates the hardening of a Ligoj installation. Administrators find it in
-**Administration › Information**, in the **Security** card. Each row is one check: a click on it opens the check, with
-its objective, its findings, why it matters and how to fix it. Its documentation link leads to the section of this page
-named after the check code.
+**Administration › Information**, in the **Security** card.
 
 The score is a hardening to-do list, not an audit certificate. It only reads the configuration and never changes it.
+
+- [Reading the card](#reading-the-card)
+- [How the score works](#how-the-score-works)
+- [Reading the score from a script](#reading-the-score-from-a-script)
+- [Using the samples](#using-the-samples)
+- [Vocabulary](#vocabulary)
+- Checks: [authentication](#authentication), [secrets](#secrets), [transport](#transport), [plugins](#plugins),
+  [platform](#platform)
+
+See also [Security](../DOC.md#security) for the authentication and the authorizations of Ligoj, and
+[Going to production](../README.md#going-to-production) for a first installation.
+
+## Reading the card
+
+- **Order.** In each category, the checks to fix come first. Among them, the ones capping the score lead, then the ones
+  costing the most points. Start there.
+- **Filter.** The tabs above the checks count them by status, and show one status at a time. The **Not scored** tab
+  holds the `unknown` and the `na` checks.
+- **Search.** The search keeps the checks holding every typed word, in their name, category, status, summary, code or
+  related entries: a login finds the checks naming this user. It applies inside the chosen tab, and the tabs count what
+  it keeps.
+- **Cap.** When a failing check caps the score, the header of the card names every check to fix before the score rises,
+  and gives the weighted average without the cap.
+- **Details.** A click on a check opens its objective, its findings, why it matters, how to fix it, and its references.
+  The findings list the first 20 entries to fix. The documentation link leads to the section of this page named after
+  the check code.
+- **Links.** An entry with a page in Ligoj is a link to it: the role, the user, the node, the configuration entry or the
+  plugin opens there. The same goes for the pages named by the fix. The browser then comes back to the open check.
+  An administrator who has never signed in has no system account yet: the dialog then shows the details and the group
+  roles told by the identity provider.
+- **Samples.** The fix shows what to type, with a copy button. See [Using the samples](#using-the-samples).
+- **Again.** The refresh button of the page computes the score again, such as after a fix. Most settings are read at
+  startup: restart the container first.
 
 ## How the score works
 
 - **Endpoint.** `GET rest/system/security/score?browser=<https|http-loopback|http>`, reserved to administrators. The
   score is computed at each request, and never stored.
-- **Statuses.** A check is `pass` (ratio 1), `partial` (a ratio between 0 and 1), `fail` (ratio 0), `unknown` (the
-  check could not read what it needs) or `na` (not applicable to this installation). `unknown` and `na` checks are left
-  out of the score.
-- **Score.** The weighted average of the ratios of the scored checks, from 0 to 100.
+- **Statuses.** Only the first three count in the score:
+
+  | Status | Shown as | Ratio | Meaning |
+  |---|---|---|---|
+  | `pass` | OK | 1 | The check complies |
+  | `partial` | To improve | Between 0 and 1 | A part complies, or the setting is acceptable without being the best one |
+  | `fail` | To fix | 0 | The check does not comply |
+  | `unknown` | Unknown | | The check could not read what it needs |
+  | `na` | Not applicable | | The check does not concern this installation |
+
+- **Score.** The weighted average of the ratios of the scored checks, from 0 to 100. A check of weight 3 counts three
+  times as much as a check of weight 1.
 - **Caps.** Some failures expose everything, whatever the rest: a failing check with a cap lowers the score to this cap.
-  The card then says which check caps the score, and the score without the cap.
+  With several of them, the lowest cap applies.
 - **Grades.** 80 and above is good, 50 to 79 is to check, below 50 is bad.
 - **Isolation.** Each check runs alone, in its own read-only transaction. A check that fails to run is `unknown`, and
-  the others still run. The logs then name the check and the exception class only.
+  the others still run. The logs of the API then name the check and the exception class only.
 - **No secret leaves the API.** The results hold counts and identifiers, such as a node and a parameter, never a value.
 - **UI facts.** The checks about the UI container read the facts that the Ligoj UI adds to the score request only, in
   the `X-Ligoj-Ui-Facts` header. The UI removes this header from every client request, so a client cannot forge it.
-  Without these facts, as when the API is called directly or behind an older UI, these checks are `unknown`.
+  Without these facts, as when the API is called directly or behind an older UI, these checks are `unknown`, and
+  `debug-logging` and `container-root` judge the API only.
 
-| Category | Checks |
-|---|---|
-| Authentication | `login-mode`, `mfa`, `mfa-admins`, `admins`, `api-tokens`, `session-cookie`, `user-role-admin`, `iam-provider`, `admin-api-tokens`, `initial-token`, `mixed-permissions`, `max-sessions`, `api-key-login`, `preauth-credentials`, `run-as-duration` |
-| Secrets | `master-default`, `master-store`, `secured-values`, `secret-not-secured`, `weak-secrets`, `secured-configuration`, `database-password`, `actuator-values`, `debug-logging`, `master-weak`, `api-token-secret`, `actuator-heapdump` |
-| Transport | `browser-https`, `ui-to-api`, `api-to-database`, `database-superuser`, `url-parameters`, `ssl-verify`, `api-exposure` |
-| Plugins | `plugin-signatures`, `signature-required`, `plugin-updates`, `plugin-repository` |
-| Platform | `container-root`, `spring-profile`, `hook-path`, `cache-network`, `file-path` |
+## Reading the score from a script
+
+An administrator [API token](../DOC.md#api-tokens) reads the score through the UI, such as from a monitoring job:
+
+```bash
+curl -H "x-api-user: $LIGOJ_USER" -H "x-api-key: $LIGOJ_API_KEY" \
+  "https://ligoj.sample.com/ligoj/rest/system/security/score?browser=https"
+```
+
+```json
+{
+  "score": 30,
+  "uncapped": 61,
+  "grade": "bad",
+  "cappedBy": "master-default",
+  "uiFacts": true,
+  "checks": [
+    {
+      "id": "weak-secrets", "category": "secrets", "weight": 2, "status": "partial", "ratio": 0.98, "cap": null,
+      "details": { "values": 48 }, "items": ["node service:scm:git:demo service:scm:git:password"], "total": 1
+    }
+  ]
+}
+```
+
+- `browser` tells how the users reach Ligoj. Without it, `browser-https` uses the scheme of the request.
+- `score`, `uncapped` and `grade` are `null` when no check is scored. `cappedBy` is the check with the lowest cap, or
+  `null`.
+- `items` holds the first 20 entries to fix, and `total` their whole count.
+
+## Using the samples
+
+The samples of this page and of the check dialog are the same. Replace the hosts, the paths, the names and the values
+between `<` and `>` with yours.
+
+- **Java options.** They go to the `CUSTOM_OPTS` variable of the container, separated by spaces. The last definition of
+  an option wins. With Compose, this variable is `LIGOJ_WEB_CUSTOM_OPTS` for the UI and `LIGOJ_API_CUSTOM_OPTS` for the
+  API. **The default value of the second one holds the database connection**, and setting it replaces this default: copy
+  the options of `compose-override.yml` first, then add yours. With the Helm chart, `api.customOpts` and `ui.customOpts`
+  only add options. Restart the container after a change.
+- **Ligoj CLI.** The commands use the [Ligoj CLI](https://github.com/ligoj/cli), with an endpoint and an API key already
+  set. A duration such as `90d` is in days: `3m` would mean three minutes.
+- **curl.** `LIGOJ_USER` and `LIGOJ_API_KEY` are the login and the [API token](../DOC.md#api-tokens) of an administrator.
+- **podman.** The commands work with `docker` too.
+
+## Vocabulary
 
 A **private host** is a loopback address, a private IPv4 range, a link-local or unique-local IPv6 address, or a host
 name without a dot, such as `ligoj-api` or `ligoj-db`. No DNS lookup is made.
@@ -48,7 +127,25 @@ letters only. A blank value is a missing value, not a weak one.
 
 ## Authentication
 
-## `login-mode`
+| Check | Name in the card | Weight | Cap |
+|---|---|---|---|
+| [`login-mode`](#login-mode) | Login mode | 3 | 20 |
+| [`mfa`](#mfa) | MFA | 2 |  |
+| [`mfa-admins`](#mfa-admins) | Administrators MFA | 3 |  |
+| [`admins`](#admins) | Administrators | 1 |  |
+| [`api-tokens`](#api-tokens) | API tokens | 1 |  |
+| [`session-cookie`](#session-cookie) | Session cookie | 1 |  |
+| [`user-role-admin`](#user-role-admin) | Default role | 3 | 20 |
+| [`iam-provider`](#iam-provider) | Identity provider | 3 | 20 |
+| [`admin-api-tokens`](#admin-api-tokens) | Administrator API tokens | 2 |  |
+| [`initial-token`](#initial-token) | Initial API token | 2 |  |
+| [`mixed-permissions`](#mixed-permissions) | Redundant authorizations | 1 |  |
+| [`max-sessions`](#max-sessions) | Concurrent sessions | 1 |  |
+| [`api-key-login`](#api-key-login) | Login by API key | 1 |  |
+| [`preauth-credentials`](#preauth-credentials) | Pre-authentication credentials | 1 |  |
+| [`run-as-duration`](#run-as-duration) | Browser run-as duration | 1 |  |
+
+### `login-mode`
 
 **Login mode** · weight 3 · caps the score at 20
 
@@ -59,7 +156,15 @@ letters only. A blank value is a missing value, not a weak one.
   user, the administrators included.
 - **How to fix.** Set the UI property `security` to `Rest` or `OAuth2Bff`.
 
-## `mfa`
+  Java options to add to `CUSTOM_OPTS` of the UI container:
+
+  ```text
+  -Dsecurity=Rest
+  ```
+
+- **References.** [Ligoj: Login](../DOC.md#login) · [Spring Security: OAuth 2.0 login](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/index.html).
+
+### `mfa`
 
 **MFA** · weight 2
 
@@ -69,7 +174,15 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** Without a second factor, a stolen or guessed password alone opens the account.
 - **How to fix.** Set the UI property `security.mfa.enabled` to `true`.
 
-## `mfa-admins`
+  Java options to add to `CUSTOM_OPTS` of the UI container:
+
+  ```text
+  -Dsecurity.mfa.enabled=true
+  ```
+
+- **References.** [Ligoj: Multi-factor authentication](../DOC.md#multi-factor-authentication) · [OWASP: Multifactor authentication](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
+
+### `mfa-admins`
 
 **Administrators MFA** · weight 3
 
@@ -81,21 +194,33 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** An administrator account controls every project, tool and secret: it is the first target of a
   password attack.
 - **How to fix.** Each listed administrator registers an MFA device from their profile.
+- **References.** [Ligoj: Multi-factor authentication](../DOC.md#multi-factor-authentication) · [OWASP: Multifactor authentication](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 
-## `admins`
+### `admins`
 
 **Administrators** · weight 1
 
 - **Objective.** Few users hold an administrator role.
 - **Measure.** The users holding a role with the API authorization `.*` for every method: assigned in the database, or
   granted by an identity group named after this role, as plugin-id grants each group of a user in its exact, upper and
-  lower case forms. Up to 3 passes, up to 10 is partial, more fails. The findings list the administrators.
+  lower case forms. Up to 3 passes, up to 10 is partial, more fails. Not
+  applicable without any. The findings list the administrators.
 - **Why it matters.** Each administrator account is a full access path to the platform: fewer accounts, smaller
   attack surface.
 - **How to fix.** Keep three administrators or fewer. Give the others a narrower role, or remove them from the identity
   group named after the administrator role.
 
-## `api-tokens`
+  With the Ligoj CLI, as an administrator:
+
+  ```bash
+  ligoj role create --name SUPPORT \
+    --api "^rest/node.*" "^rest/project.*" "^rest/subscription.*" \
+    --ui "^home.*" "^project.*"
+  ```
+
+- **References.** [Ligoj: Authorization](../DOC.md#authorization) · [OWASP: Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+
+### `api-tokens`
 
 **API tokens** · weight 1
 
@@ -106,7 +231,16 @@ letters only. A blank value is a missing value, not a weak one.
   notices.
 - **How to fix.** Give the listed tokens an expiration within a year, or replace them.
 
-## `session-cookie`
+  With the Ligoj CLI, as the owner of the token:
+
+  ```bash
+  ligoj token create --id ci-90d --expiration 90d
+  ligoj token delete --id ci
+  ```
+
+- **References.** [Ligoj: API tokens](../DOC.md#api-tokens).
+
+### `session-cookie`
 
 **Session cookie** · weight 1
 
@@ -121,7 +255,15 @@ letters only. A blank value is a missing value, not a weak one.
 - **How to fix.** Set `ligoj.cookie.secure` to `true`, `server.servlet.session.cookie.http-only` to `true`, and
   `server.servlet.session.cookie.same-site` to `lax` or `strict` on the UI. Serve Ligoj over HTTPS.
 
-## `user-role-admin`
+  Java options to add to `CUSTOM_OPTS` of the UI container:
+
+  ```text
+  -Dligoj.cookie.secure=true -Dserver.servlet.session.cookie.http-only=true -Dserver.servlet.session.cookie.same-site=lax
+  ```
+
+- **References.** [Ligoj: UI container properties](../DOC.md#ui-container-properties) · [Spring Boot: session cookie properties](https://docs.spring.io/spring-boot/appendix/application-properties/index.html#application-properties.server.server.servlet.session.cookie.secure) · [Jakarta Servlet: SessionCookieConfig](https://jakarta.ee/specifications/servlet/6.1/apidocs/jakarta.servlet/jakarta/servlet/SessionCookieConfig.html) · [Spring Security: SameSite attribute](https://docs.spring.io/spring-security/reference/features/exploits/csrf.html#csrf-protection-ssa).
+
+### `user-role-admin`
 
 **Default role** · weight 3 · caps the score at 20
 
@@ -130,8 +272,9 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** Every user, including the ones created by the identity provider, is then an administrator.
 - **How to fix.** Remove the API `.*` authorization of the `USER` role, from the role administration page, and give
   the administrator rights through a dedicated role.
+- **References.** [Ligoj: URL access granted by RBAC](../DOC.md#url-access-granted-by-rbac) · [Ligoj: Authorization](../DOC.md#authorization).
 
-## `iam-provider`
+### `iam-provider`
 
 **Identity provider** · weight 3 · caps the score at 20
 
@@ -145,7 +288,22 @@ letters only. A blank value is a missing value, not a weak one.
 - **How to fix.** Install an identity plug-in, such as plugin-id-ldap or plugin-id-cognito, create its node, and set it
   as the primary node with `feature:iam:node:primary`. Or use an external login.
 
-## `admin-api-tokens`
+  With the Ligoj CLI, as an administrator:
+
+  ```bash
+  ligoj plugin install --id plugin-iam-node --version LATEST
+  ligoj plugin install --id plugin-id --version LATEST
+  ligoj plugin install --id plugin-id-ldap --version LATEST
+  ligoj plugin restart --wait 60
+
+  # Once the node service:id:ldap:main is created
+  ligoj configuration set --id "feature:iam:node:primary" --value "service:id:ldap:main" --system
+  ligoj plugin restart --wait 60
+  ```
+
+- **References.** [Ligoj: Rest mode](../DOC.md#rest-mode) · [plugin-iam-node](https://github.com/ligoj/plugin-iam-node/blob/master/README.md).
+
+### `admin-api-tokens`
 
 **Administrator API tokens** · weight 2
 
@@ -156,7 +314,16 @@ letters only. A blank value is a missing value, not a weak one.
   variables, laptops.
 - **How to fix.** Create the tokens again with an expiration date, then delete the listed ones.
 
-## `initial-token`
+  With the Ligoj CLI, as the owner of the token:
+
+  ```bash
+  ligoj token create --id ci-90d --expiration 90d
+  ligoj token delete --id ci
+  ```
+
+- **References.** [Ligoj: API tokens](../DOC.md#api-tokens).
+
+### `initial-token`
 
 **Initial API token** · weight 2
 
@@ -168,30 +335,64 @@ letters only. A blank value is a missing value, not a weak one.
   log at the first start. The `reset` action sets it again at each start.
 - **How to fix.** Give the automation its own expiring tokens, delete the initial token, and remove the `reset` action.
 
-## `mixed-permissions`
+  With the Ligoj CLI, as the owner of the token:
+
+  ```bash
+  ligoj token create --id automation --expiration 90d
+  ligoj token delete --id auto-install
+  ```
+
+- **References.** [Ligoj: Administrator user reinitialisation](../DOC.md#administrator-user-reinitialisation) · [Ligoj: API tokens](../DOC.md#api-tokens).
+
+### `mixed-permissions`
 
 **Redundant authorizations** · weight 1
 
 - **Objective.** A role granted the `.*` pattern of a type holds no other authorization of this type that the wildcard
   already covers.
 - **Measure.** For each role holding a `.*` authorization, API or UI, its other authorizations of the same type with
-  the same method, or any method when the wildcard has none. The ratio is the share of these roles without any. The
-  findings list them as `role type method pattern`.
+  the same method, or any method when the wildcard has none. The same authorization stored several times counts once:
+  the role page shows it once too, and saving the role removes the copies. The ratio is the share of the roles with a
+  wildcard having no other authorization. The findings list the covered ones as `role type method pattern`.
 - **Why it matters.** Such an authorization changes nothing: either it is redundant, or it is a typo for an intended
   restriction, and the role keeps the full access.
 - **How to fix.** Delete the listed authorizations, or replace the wildcard with the intended patterns.
 
-## `max-sessions`
+  Before:
+
+  ```text
+  SUPPORT  api  ALL  .*
+  SUPPORT  api  GET  ^rest/project.*
+  ```
+
+  After:
+
+  ```text
+  SUPPORT  api  GET  ^rest/project.*
+  ```
+
+- **References.** [Ligoj: Authorization](../DOC.md#authorization).
+
+### `max-sessions`
 
 **Concurrent sessions** · weight 1
 
 - **Objective.** A user holds one UI session at a time.
-- **Measure.** The UI setting `security.max-sessions`. 1 passes, more is partial, 0 or less, unlimited, fails.
+- **Measure.** The UI setting `security.max-sessions`, `1` by default. 1 passes, more is partial, 0 or less, unlimited,
+  fails.
 - **Why it matters.** With a single session, a stolen session ends when its owner logs in again, and the owner sees
   the other login.
 - **How to fix.** Set `security.max-sessions` to `1` on the UI.
 
-## `api-key-login`
+  Java options to add to `CUSTOM_OPTS` of the UI container:
+
+  ```text
+  -Dsecurity.max-sessions=1
+  ```
+
+- **References.** [Ligoj: Rest provider](../DOC.md#rest-provider) · [Spring Security: concurrent sessions](https://docs.spring.io/spring-security/reference/servlet/authentication/session-management.html#ns-concurrent-sessions).
+
+### `api-key-login`
 
 **Login by API key** · weight 1
 
@@ -201,19 +402,46 @@ letters only. A blank value is a missing value, not a weak one.
   headers.
 - **How to fix.** Set `ligoj.security.login-by-api-key` to `false` on the UI, and send API keys in headers.
 
-## `preauth-credentials`
+  Java options to add to `CUSTOM_OPTS` of the UI container:
+
+  ```text
+  -Dligoj.security.login-by-api-key=false
+  ```
+
+  API key sent in the headers:
+
+  ```bash
+  curl -H "x-api-user: $LIGOJ_USER" -H "x-api-key: $LIGOJ_API_KEY" \
+    "https://ligoj.sample.com/ligoj/rest/session"
+  ```
+
+- **References.** [Ligoj: Login by API key](../DOC.md#login-by-api-key-bypass) · [OWASP: REST security](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
+
+### `preauth-credentials`
 
 **Pre-authentication credentials** · weight 1
 
 - **Objective.** A pre-authentication identity header comes with a credentials header.
 - **Measure.** With `security.pre-auth-principal` set on the UI, whether `security.pre-auth-credentials` is set too.
-  Without it, partial. Not applicable without pre-authentication.
-- **Why it matters.** Without credentials, the UI trusts the identity header as is: only the network rules forcing
-  every request through the authenticating proxy prevent a forged identity.
+  Without it, partial. Not applicable without pre-authentication. The UI does not start with the first header only: this
+  check then passes on any running UI, and tells nothing about the network rules.
+- **Why it matters.** The UI refuses with a `401` a request missing one of these headers. It does not verify the
+  credentials themselves: `Trusted` ignores them, and `Rest` sends them to the identity provider as the password of the
+  user, which plugin-id-cognito accepts when it is not blank. In both cases, the network rules forcing every request
+  through the authenticating proxy are what prevents a forged identity.
 - **How to fix.** Set `security.pre-auth-credentials` to the token header of the proxy, such as
-  `X-Amzn-Oidc-Accesstoken`, and make sure the UI is reachable through the proxy only.
+  `X-Amzn-Oidc-Accesstoken`. Make sure the UI is reachable through the proxy only, and that the proxy overwrites both
+  headers of the client requests.
 
-## `run-as-duration`
+  Java options to add to `CUSTOM_OPTS` of the UI container:
+
+  ```text
+  -Dsecurity.pre-auth-principal=X-Amzn-Oidc-Identity -Dsecurity.pre-auth-credentials=X-Amzn-Oidc-Accesstoken
+  ```
+
+- **References.** [Ligoj: Pre-authenticated access](../DOC.md#pre-authenticated-access) · [Spring Security: pre-authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/preauth.html) · [AWS: verify the claims signed by a load balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html#user-claims-encoding).
+
+### `run-as-duration`
 
 **Browser run-as duration** · weight 1
 
@@ -226,9 +454,32 @@ letters only. A blank value is a missing value, not a weak one.
 - **How to fix.** Set `ligoj.run-as.browser.max-minutes` to `20` or less, or `0` to disable the browser run-as.
   `ligoj.run-as.restricted-methods`, such as `DELETE`, also refuses methods on every run-as request.
 
+  With the Ligoj CLI, as an administrator:
+
+  ```bash
+  ligoj configuration set --id "ligoj.run-as.browser.max-minutes" --value "20"
+  ```
+
+- **References.** [Ligoj: Run-as](../DOC.md#run-as).
+
 ## Secrets
 
-## `master-default`
+| Check | Name in the card | Weight | Cap |
+|---|---|---|---|
+| [`master-default`](#master-default) | Master password | 3 | 30 |
+| [`master-store`](#master-store) | Master password source | 2 |  |
+| [`secured-values`](#secured-values) | Secured values | 3 |  |
+| [`secret-not-secured`](#secret-not-secured) | Unsecured secrets | 2 |  |
+| [`weak-secrets`](#weak-secrets) | Weak secrets | 2 |  |
+| [`secured-configuration`](#secured-configuration) | Secret configuration | 2 |  |
+| [`database-password`](#database-password) | Database password | 2 |  |
+| [`actuator-values`](#actuator-values) | Actuator values | 1 |  |
+| [`debug-logging`](#debug-logging) | Debug logs | 1 |  |
+| [`master-weak`](#master-weak) | Weak master password | 3 | 30 |
+| [`api-token-secret`](#api-token-secret) | API tokens in the database | 2 |  |
+| [`actuator-heapdump`](#actuator-heapdump) | Heap dump endpoint | 1 |  |
+
+### `master-default`
 
 **Master password** · weight 3 · caps the score at 30
 
@@ -236,13 +487,36 @@ letters only. A blank value is a missing value, not a weak one.
 - **Measure.** A marker encrypted with `public` is decrypted with the running master password. This works for every
   password source, the external secret manager included.
 - **Why it matters.** The default is public: anyone holding a database dump decrypts every stored secret.
-- **How to fix.** Rotate the master password with `POST rest/system/configuration/crypto/rotate` while the current one
-  is in place. Never change it before a restart instead: every stored secret would become unreadable. The new secret is
-  saved in the external secret manager or in the key file, else returned: store it then in `APP_CRYPTO_PASSWORD` before
-  the next restart. The rotation encrypts again the configuration and the MFA secrets only: enter again the secured
-  parameter values of the nodes and the subscriptions.
+- **How to fix.** [Rotate it](../DOC.md#replace-the-master-password) with
+  `POST rest/system/configuration/crypto/rotate` while the current one is in place. Never change it before a restart
+  instead: every stored secret would become unreadable. The new password is saved in the external secret manager or in
+  the key file, else returned once: store it then where the API reads it, before the next restart. The system property
+  `app.crypto.password`, set to `public` by the `CRYPTO` variable of the image, wins over `APP_CRYPTO_PASSWORD`. The
+  rotation covers the configuration, the API tokens and the MFA secrets only: enter again the secured parameter values
+  of the nodes and the subscriptions.
 
-## `master-store`
+  After a backup of the database, write the current master password in a key file:
+
+  ```bash
+  podman exec ligoj-api sh -c 'umask 077; printf public > /home/ligoj/master.key'
+  ```
+
+  Read it from this file, with the `.env` file of Compose, then restart the API:
+
+  ```text
+  LIGOJ_API_CRYPTO=-Dapp.crypto.file=/home/ligoj/master.key
+  ```
+
+  Then rotate it, with the API key of an administrator:
+
+  ```bash
+  curl -X POST -H "x-api-user: $LIGOJ_USER" -H "x-api-key: $LIGOJ_API_KEY" \
+    "https://ligoj.sample.com/ligoj/rest/system/configuration/crypto/rotate"
+  ```
+
+- **References.** [Ligoj: Master password](../DOC.md#master-password) · [Bootstrap: master secret rotation](https://github.com/ligoj/bootstrap/blob/master/README.md#architecture).
+
+### `master-store`
 
 **Master password source** · weight 2
 
@@ -254,22 +528,39 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** A system property shows in the process list and in the diagnostics, where any local user or a
   support dump reads it. A properties file holds it in clear text on disk.
 - **How to fix.** Read the master password from an external secret manager (`app.crypto.vault.url`), else from
-  `APP_CRYPTO_PASSWORD` or a key file.
+  `APP_CRYPTO_PASSWORD` or a key file. Remove the system property `app.crypto.password`, which wins over these two last
+  sources: the `CRYPTO` variable of the image sets it.
 
-## `secured-values`
+  Store the current master password in OpenBao:
+
+  ```bash
+  bao kv put -mount=secret ligoj/master password="$MASTER_PASSWORD"
+  ```
+
+  Read it from OpenBao, with the `.env` file of Compose, then restart the API:
+
+  ```text
+  LIGOJ_API_CRYPTO="-Dapp.crypto.vault.url=https://bao.sample.com:8200 -Dapp.crypto.vault.path=secret/data/ligoj/master -Dapp.crypto.vault.token-file=/home/ligoj/bao-token"
+  ```
+
+- **References.** [Ligoj: Master password](../DOC.md#master-password) · [Bootstrap: external secret manager](https://github.com/ligoj/bootstrap/blob/master/README.md#architecture) · [OWASP: Secrets management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).
+
+### `secured-values`
 
 **Secured values** · weight 3
 
 - **Objective.** The values of the secured parameters of the nodes and the subscriptions are encrypted in the database
   with the running master password.
-- **Measure.** The share of these values that the running master password decrypts. A value in clear text, or
-  encrypted with another master password, does not comply. Blank values and external references are left out. Not
-  applicable without any secured value. The findings list the other values, as `node or subscription` and `parameter`.
+- **Measure.** The share of these values that the running master password decrypts. An external reference complies. A
+  value in clear text, or encrypted with another master password, does not. Blank values are left out. Not applicable
+  without any secured value. The findings list the other values, as `node parameter` or
+  `project/<id>/subscription/<id> parameter`.
 - **Why it matters.** A value stored in clear text reads as is in a database dump. A value encrypted with another key
   cannot be used by its tool.
 - **How to fix.** Enter again and save the listed values.
+- **References.** [Ligoj: Encryption](../DOC.md#encryption) · [Ligoj: External parameter values](../DOC.md#external-parameter-values).
 
-## `secret-not-secured`
+### `secret-not-secured`
 
 **Unsecured secrets** · weight 2
 
@@ -279,18 +570,35 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** The values of these parameters are stored in clear text, and shown as is in the UI and the API.
 - **How to fix.** Ask the vendor of the plugin to declare these parameters secured, or use an external secret.
 
-## `weak-secrets`
+  Reference replacing the value, with the shield toggle of the parameter:
+
+  ```text
+  secret/data/ligoj/service:scm:git:password
+  ```
+
+- **References.** [Ligoj: External parameter values](../DOC.md#external-parameter-values) · [Ligoj: Encryption](../DOC.md#encryption).
+
+### `weak-secrets`
 
 **Weak secrets** · weight 2
 
 - **Objective.** No secret is a weak value, or equal to its user name.
-- **Measure.** The secured parameter values, and the configuration entries having a secret name, are checked in memory
-  against the weak value rules, and compared, ignoring the case, with the `user` or `username` parameter of the same
-  node or subscription. The findings list the weak entries, never their values.
+- **Measure.** The secured parameter values, the other parameter values having a secret name, and the configuration
+  entries having a secret name are checked in memory against the weak value rules. The parameter values are also
+  compared, ignoring the case, with the `user` or `username` parameter of the same node or subscription. The external
+  references are left out. The findings list the weak entries, never their values.
 - **Why it matters.** These values are the first ones an attacker tries: their tool is open to anyone.
 - **How to fix.** Replace the listed secrets.
 
-## `secured-configuration`
+  Generate a random value:
+
+  ```bash
+  openssl rand -base64 24
+  ```
+
+- **References.** [Ligoj: External parameter values](../DOC.md#external-parameter-values) · [OWASP: Secrets management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).
+
+### `secured-configuration`
 
 **Secret configuration** · weight 2
 
@@ -300,8 +608,9 @@ letters only. A blank value is a missing value, not a weak one.
   the entries in clear text.
 - **Why it matters.** A configuration secret in clear text reads as is in a database dump.
 - **How to fix.** Save again the listed configuration values as secured, from the configuration page.
+- **References.** [Ligoj: Configuration values](../DOC.md#configuration-values) · [Ligoj: Encryption](../DOC.md#encryption).
 
-## `database-password`
+### `database-password`
 
 **Database password** · weight 2
 
@@ -311,7 +620,21 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** The default password is public: anyone reaching the database port reads and changes all the data.
 - **How to fix.** Change the password of the database user, then `jdbc.password` of the API.
 
-## `actuator-values`
+  Change the password in PostgreSQL:
+
+  ```bash
+  podman exec -it ligoj-db psql -U ligoj -c '\password ligoj'
+  ```
+
+  Java options to add after the existing ones of `CUSTOM_OPTS`, in the API container:
+
+  ```text
+  -Djdbc.password=<new password>
+  ```
+
+- **References.** [Ligoj: Database creation](../DOC.md#database-creation) · [Ligoj: API container properties](../DOC.md#api-container-properties).
+
+### `actuator-values`
 
 **Actuator values** · weight 1
 
@@ -325,7 +648,15 @@ letters only. A blank value is a missing value, not a weak one.
   `WHEN_AUTHORIZED`, with `management.endpoint.env.roles` and `management.endpoint.configprops.roles`, keeps them for
   these roles only.
 
-## `debug-logging`
+  Java options to add after the existing ones of `CUSTOM_OPTS`, in the API container:
+
+  ```text
+  -Dmanagement.endpoint.env.show-values=NEVER -Dmanagement.endpoint.configprops.show-values=NEVER
+  ```
+
+- **References.** [Ligoj: Management endpoints](../DOC.md#management-endpoints) · [Spring Boot: sanitize sensitive values](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.sanitization).
+
+### `debug-logging`
 
 **Debug logs** · weight 1
 
@@ -338,7 +669,17 @@ letters only. A blank value is a missing value, not a weak one.
 - **How to fix.** Set the listed loggers back to INFO. For the UI HTTP traces, remove the system property
   `log4j2.jetty.http.level` or set it to `warn`.
 
-## `master-weak`
+  With the API key of an administrator:
+
+  ```bash
+  curl -X POST -H "x-api-user: $LIGOJ_USER" -H "x-api-key: $LIGOJ_API_KEY" \
+    -H "Content-Type: application/json" -d '{"configuredLevel": "INFO"}' \
+    "https://ligoj.sample.com/ligoj/manage/loggers/org.hibernate.orm.jdbc.bind"
+  ```
+
+- **References.** [Ligoj: Logs](../DOC.md#logs) · [OWASP: Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) · [Jetty: logging](https://jetty.org/docs/jetty/12.1/programming-guide/troubleshooting/logging.html).
+
+### `master-weak`
 
 **Weak master password** · weight 3 · caps the score at 30
 
@@ -349,12 +690,20 @@ letters only. A blank value is a missing value, not a weak one.
   variable, holds the previous password until it is replaced.
 - **Why it matters.** The master password encrypts every secret of the database: a guessable one decrypts a stolen
   dump.
-- **How to fix.** Rotate the master password to a long random value with
-  `POST rest/system/configuration/crypto/rotate`, then store it as the `master-store` check recommends. The rotation
-  encrypts again the configuration and the MFA secrets only: enter again the secured parameter values of the nodes and
-  the subscriptions.
+- **How to fix.** [Rotate it](../DOC.md#replace-the-master-password) to a long random value with
+  `POST rest/system/configuration/crypto/rotate`, with the same precautions as [`master-default`](#master-default),
+  then store it as the [`master-store`](#master-store) check recommends.
 
-## `api-token-secret`
+  Then rotate it, with the API key of an administrator:
+
+  ```bash
+  curl -X POST -H "x-api-user: $LIGOJ_USER" -H "x-api-key: $LIGOJ_API_KEY" \
+    "https://ligoj.sample.com/ligoj/rest/system/configuration/crypto/rotate"
+  ```
+
+- **References.** [Ligoj: Master password](../DOC.md#master-password) · [OWASP: Secrets management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).
+
+### `api-token-secret`
 
 **API tokens in the database** · weight 2
 
@@ -370,7 +719,15 @@ letters only. A blank value is a missing value, not a weak one.
   the listed tokens again: the existing ones stay valid, and readable with the public key. Replace the tokens stored in
   clear text.
 
-## `actuator-heapdump`
+  With the Ligoj CLI, as an administrator:
+
+  ```bash
+  ligoj plugin restart --wait 60
+  ```
+
+- **References.** [Ligoj: API tokens](../DOC.md#api-tokens).
+
+### `actuator-heapdump`
 
 **Heap dump endpoint** · weight 1
 
@@ -380,9 +737,27 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** A heap dump holds the master password and every decrypted secret: one download exposes them all.
 - **How to fix.** Add `heapdump` to `management.endpoints.web.exposure.exclude` on the API.
 
+  Java options to add after the existing ones of `CUSTOM_OPTS`, in the API container:
+
+  ```text
+  -Dmanagement.endpoints.web.exposure.exclude=heapdump
+  ```
+
+- **References.** [Ligoj: Management endpoints](../DOC.md#management-endpoints) · [Spring Boot: exposing endpoints](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.exposing).
+
 ## Transport
 
-## `browser-https`
+| Check | Name in the card | Weight | Cap |
+|---|---|---|---|
+| [`browser-https`](#browser-https) | Browser HTTPS | 3 | 50 |
+| [`ui-to-api`](#ui-to-api) | UI to API | 2 |  |
+| [`api-to-database`](#api-to-database) | API to database | 2 |  |
+| [`database-superuser`](#database-superuser) | Database user | 2 |  |
+| [`url-parameters`](#url-parameters) | Parameter URLs | 2 |  |
+| [`ssl-verify`](#ssl-verify) | TLS verification | 2 |  |
+| [`api-exposure`](#api-exposure) | API listening address | 2 |  |
+
+### `browser-https`
 
 **Browser HTTPS** · weight 3 · caps the score at 50
 
@@ -396,7 +771,26 @@ letters only. A blank value is a missing value, not a weak one.
 - **How to fix.** Serve Ligoj over HTTPS, usually from a TLS proxy in front of the UI. This proxy sends
   `X-Forwarded-Proto`.
 
-## `ui-to-api`
+  TLS proxy in front of the UI, with nginx:
+
+  ```nginx
+  server {
+    listen 443 ssl;
+    server_name ligoj.sample.com;
+    ssl_certificate /etc/nginx/tls/ligoj.crt;
+    ssl_certificate_key /etc/nginx/tls/ligoj.key;
+    location /ligoj {
+      proxy_pass http://127.0.0.1:8080;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto https;
+    }
+  }
+  ```
+
+- **References.** [Ligoj: Integration with reverse proxy](../DOC.md#integration-with-reverse-proxy) · [Spring Boot: running behind a front-end proxy server](https://docs.spring.io/spring-boot/how-to/webserver.html#howto.webserver.use-behind-a-proxy-server) · [OWASP: Transport layer security](https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html).
+
+### `ui-to-api`
 
 **UI to API** · weight 2
 
@@ -407,7 +801,15 @@ letters only. A blank value is a missing value, not a weak one.
   they can be read or forged.
 - **How to fix.** Set `ligoj.endpoint` to an HTTPS URL of the API, or keep the API on a private network.
 
-## `api-to-database`
+  Environment variable of the UI container:
+
+  ```text
+  ENDPOINT=https://ligoj-api.sample.com/ligoj-api
+  ```
+
+- **References.** [Ligoj: Endpoints](../DOC.md#endpoints) · [OWASP: Transport layer security](https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html).
+
+### `api-to-database`
 
 **API to database** · weight 2
 
@@ -417,7 +819,15 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** All the data, the encrypted secrets included, cross this link.
 - **How to fix.** Enable TLS on the database connection, such as `sslmode=require` in `jdbc.urlparam` for PostgreSQL.
 
-## `database-superuser`
+  Java options to add after the existing ones of `CUSTOM_OPTS`, in the API container:
+
+  ```text
+  -Djdbc.urlparam=?reWriteBatchedInserts=true&sslmode=require
+  ```
+
+- **References.** [Ligoj: API container properties](../DOC.md#api-container-properties) · [PostgreSQL JDBC: using SSL](https://jdbc.postgresql.org/documentation/ssl/).
+
+### `database-superuser`
 
 **Database user** · weight 2
 
@@ -428,19 +838,55 @@ letters only. A blank value is a missing value, not a weak one.
   injection then compromises the whole server.
 - **How to fix.** Connect the API with a database user owning the Ligoj schema only.
 
-## `url-parameters`
+  With `psql`, as the superuser and with the API stopped, give the Ligoj schema to a plain user:
+
+  ```sql
+  CREATE ROLE ligoj_app LOGIN;
+  \password ligoj_app
+  ALTER DATABASE ligoj OWNER TO ligoj_app;
+  ALTER SCHEMA public OWNER TO ligoj_app;
+  SELECT format('ALTER TABLE public.%I OWNER TO ligoj_app', c.relname)
+  FROM pg_class c
+  WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'S')
+    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype IN ('a', 'i')) \gexec
+  ```
+
+  Java options to add after the existing ones of `CUSTOM_OPTS`, in the API container:
+
+  ```text
+  -Djdbc.username=ligoj_app -Djdbc.password=<new password>
+  ```
+
+- **References.** [Ligoj: Database creation](../DOC.md#database-creation) · [PostgreSQL: role attributes](https://www.postgresql.org/docs/current/role-attributes.html).
+
+### `url-parameters`
 
 **Parameter URLs** · weight 2
 
 - **Objective.** The URLs of the tool parameters use a secure scheme.
-- **Measure.** The values of the parameters whose name ends with `:url`, and any value starting with `http://`,
-  `ldap://` or `ftp://`. `https`, `ldaps` and `ftps` comply. Plain schemes to the local machine are left out. Not
-  applicable without any URL. The findings list the other values, as `node or subscription` and `parameter`.
+- **Measure.** The parameter values starting with `http://`, `ldap://` or `ftp://`, or with `https://`, `ldaps://` or
+  `ftps://`, which comply, whatever the parameter name. The secured values, the external references and the plain
+  schemes to the local machine are left out. Not applicable without any URL. The findings list the other values, as
+  `secured-values` does.
 - **Why it matters.** Ligoj sends the credentials of the tools over these URLs: in clear text, they can be read on the
   network.
 - **How to fix.** Use `https`, `ldaps` or `ftps` in the listed URLs.
 
-## `ssl-verify`
+  Before:
+
+  ```text
+  ldap://ldap.sample.com:389
+  ```
+
+  After:
+
+  ```text
+  ldaps://ldap.sample.com:636
+  ```
+
+- **References.** [Ligoj: Trusted certificates](../DOC.md#trusted-certificates) · [OWASP: Transport layer security](https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html).
+
+### `ssl-verify`
 
 **TLS verification** · weight 2
 
@@ -452,7 +898,23 @@ letters only. A blank value is a missing value, not a weak one.
 - **How to fix.** Remove `-Dligoj.sslVerify=false`, and add the private certificate authorities to the trust store, see
   `javax.net.ssl.trustStore`.
 
-## `api-exposure`
+  Add the certificate authority to a copy of the default trust store:
+
+  ```bash
+  podman exec ligoj-api sh -c 'cat "$JAVA_HOME/lib/security/cacerts" > /home/ligoj/cacerts &&
+    keytool -importcert -noprompt -keystore /home/ligoj/cacerts -storepass changeit \
+      -alias company-ca -file /home/ligoj/company-ca.crt'
+  ```
+
+  Java options to add after the existing ones of `CUSTOM_OPTS`, in the API container:
+
+  ```text
+  -Djavax.net.ssl.trustStore=/home/ligoj/cacerts
+  ```
+
+- **References.** [Ligoj: Trusted certificates](../DOC.md#trusted-certificates) · [Java: JSSE reference guide](https://docs.oracle.com/en/java/javase/25/security/java-secure-socket-extension-jsse-reference-guide.html).
+
+### `api-exposure`
 
 **API listening address** · weight 2
 
@@ -464,9 +926,46 @@ letters only. A blank value is a missing value, not a weak one.
 - **How to fix.** Keep `SERVER_HOST=127.0.0.1` when the UI shares the network of the API. Otherwise, restrict the API
   port to the UI with network rules, such as an unpublished container port or a network policy.
 
+  Environment variable of the API container, when the UI shares its network:
+
+  ```text
+  SERVER_HOST=127.0.0.1
+  ```
+
+  Kubernetes network policy: only the UI reaches the API:
+
+  ```yaml
+  apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    name: ligoj-api
+  spec:
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: ligoj
+        app.kubernetes.io/component: api
+    ingress:
+      - from:
+          - podSelector:
+              matchLabels:
+                app.kubernetes.io/name: ligoj
+                app.kubernetes.io/component: ui
+        ports:
+          - port: 8081
+  ```
+
+- **References.** [Ligoj: Docker environment variables](../DOC.md#docker-environment-variables) · [Bootstrap: deployment security requirements](https://github.com/ligoj/bootstrap/blob/master/README.md#deployment-security-requirements) · [Jetty: connectors](https://jetty.org/docs/jetty/12.1/programming-guide/server/http.html#connector) · [Kubernetes: network policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/).
+
 ## Plugins
 
-## `plugin-signatures`
+| Check | Name in the card | Weight | Cap |
+|---|---|---|---|
+| [`plugin-signatures`](#plugin-signatures) | Signatures | 2 |  |
+| [`signature-required`](#signature-required) | Required signatures | 1 |  |
+| [`plugin-updates`](#plugin-updates) | Plugin updates | 1 |  |
+| [`plugin-repository`](#plugin-repository) | Plugin repositories | 2 |  |
+
+### `plugin-signatures`
 
 **Signatures** · weight 2
 
@@ -477,7 +976,17 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** A plugin runs with all the rights of the API: an unsigned plugin may have been altered.
 - **How to fix.** Install the plugins signed by their vendor, and add the vendor certificate to the truststore.
 
-## `signature-required`
+  Trust the certificate of the vendor:
+
+  ```bash
+  podman exec ligoj-api keytool -importcert -noprompt -storetype PKCS12 \
+    -keystore /home/ligoj/plugin-vendors.p12 -storepass changeit \
+    -alias vendor -file /home/ligoj/vendor.cer
+  ```
+
+- **References.** [Ligoj: Plugin code signing](../DOC.md#plugin-code-signing) · [Java: jarsigner](https://docs.oracle.com/en/java/javase/25/docs/specs/man/jarsigner.html).
+
+### `signature-required`
 
 **Required signatures** · weight 1
 
@@ -487,7 +996,15 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** Otherwise, any plugin file dropped in the plugins directory is loaded.
 - **How to fix.** Set `ligoj.plugin.signature.required` to `true`, with the vendor truststore.
 
-## `plugin-updates`
+  Java options to add after the existing ones of `CUSTOM_OPTS`, in the API container:
+
+  ```text
+  -Dligoj.plugin.signature.required=true
+  ```
+
+- **References.** [Ligoj: Plugin vendors truststore](../DOC.md#plugin-vendors-truststore) · [Ligoj: Plugin code signing](../DOC.md#plugin-code-signing).
+
+### `plugin-updates`
 
 **Plugin updates** · weight 1
 
@@ -497,7 +1014,16 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** The new versions carry the security fixes.
 - **How to fix.** Update the listed plugins from the plugin page.
 
-## `plugin-repository`
+  With the Ligoj CLI, as an administrator:
+
+  ```bash
+  ligoj plugin install --id plugin-qa --version LATEST
+  ligoj plugin restart --wait 60
+  ```
+
+- **References.** [Ligoj: Plugin installation](../DOC.md#plugin-installation) · [OWASP: Vulnerable dependency management](https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html).
+
+### `plugin-repository`
 
 **Plugin repositories** · weight 2
 
@@ -508,9 +1034,26 @@ letters only. A blank value is a missing value, not a weak one.
   API.
 - **How to fix.** Use the HTTPS URL of the repository.
 
+  With the Ligoj CLI, as an administrator:
+
+  ```bash
+  ligoj configuration set --id "plugins.repository-manager.nexus.artifact.url" \
+    --value "https://nexus.sample.com/repository/maven_group/"
+  ```
+
+- **References.** [Ligoj: API container properties](../DOC.md#api-container-properties).
+
 ## Platform
 
-## `container-root`
+| Check | Name in the card | Weight | Cap |
+|---|---|---|---|
+| [`container-root`](#container-root) | Runs as root | 1 |  |
+| [`spring-profile`](#spring-profile) | Production profile | 3 | 20 |
+| [`hook-path`](#hook-path) | Hook commands | 3 |  |
+| [`cache-network`](#cache-network) | Cache network | 3 |  |
+| [`file-path`](#file-path) | File transfers | 2 |  |
+
+### `container-root`
 
 **Runs as root** · weight 1
 
@@ -520,7 +1063,18 @@ letters only. A blank value is a missing value, not a weak one.
   the host.
 - **How to fix.** Run the API and UI containers with a non-root user.
 
-## `spring-profile`
+  Kubernetes security context of the pods, with the user of the Ligoj images:
+
+  ```yaml
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    runAsGroup: 1001
+  ```
+
+- **References.** [Docker: user of an image](https://docs.docker.com/build/building/best-practices/#user) · [Kubernetes: security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/).
+
+### `spring-profile`
 
 **Production profile** · weight 3 · caps the score at 20
 
@@ -531,7 +1085,15 @@ letters only. A blank value is a missing value, not a weak one.
   it, the authentication and the authorizations are gone.
 - **How to fix.** Keep `spring.profiles.active=prod`, or add `prod` to the active profiles.
 
-## `hook-path`
+  Java options to add to `CUSTOM_OPTS` of the API and UI containers:
+
+  ```text
+  -Dspring.profiles.active=prod
+  ```
+
+- **References.** [Ligoj: Configuration values](../DOC.md#configuration-values) · [Spring Boot: profiles](https://docs.spring.io/spring-boot/reference/features/profiles.html).
+
+### `hook-path`
 
 **Hook commands** · weight 3
 
@@ -544,7 +1106,15 @@ letters only. A blank value is a missing value, not a weak one.
   administrator account run any program.
 - **How to fix.** Narrow the patterns to a scripts directory, such as `^/home/hooks/[a-z-]+\.sh( .*)?$`.
 
-## `cache-network`
+  With the Ligoj CLI, as an administrator:
+
+  ```bash
+  ligoj configuration set --id "ligoj.hook.path" --value '^/home/hooks/[a-z-]+\.sh( .*)?$'
+  ```
+
+- **References.** [Ligoj: Hook](../DOC.md#hook) · [Ligoj: Hook configuration](../DOC.md#hook-configuration) · [OWASP: OS command injection defense](https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html).
+
+### `cache-network`
 
 **Cache network** · weight 3
 
@@ -559,7 +1129,33 @@ letters only. A blank value is a missing value, not a weak one.
   `127.0.0.1`, as recent bootstrap versions do by default. A cluster keeps its interface and restricts the port to its
   members.
 
-## `file-path`
+  Content of `/home/ligoj/hazelcast.xml`:
+
+  ```xml
+  <hazelcast xmlns="http://www.hazelcast.com/schema/config">
+    <network>
+      <interfaces enabled="true">
+        <interface>127.0.0.1</interface>
+      </interfaces>
+      <join>
+        <multicast enabled="false"/>
+      </join>
+    </network>
+    <properties>
+      <property name="hazelcast.socket.bind.any">false</property>
+    </properties>
+  </hazelcast>
+  ```
+
+  Java options to add after the existing ones of `CUSTOM_OPTS`, in the API container:
+
+  ```text
+  -Dcache.location=file:/home/ligoj/hazelcast.xml
+  ```
+
+- **References.** [Ligoj: Cache](../DOC.md#cache) · [Hazelcast: network interfaces](https://docs.hazelcast.com/hazelcast/latest/clusters/network-configuration#interfaces).
+
+### `file-path`
 
 **File transfers** · weight 2
 
@@ -568,3 +1164,11 @@ letters only. A blank value is a missing value, not a weak one.
 - **Why it matters.** A broad pattern lets an administrator account read or write any file the API can reach, its
   configuration and keys included.
 - **How to fix.** Narrow the patterns to dedicated directories, such as `^/home/files/.*`.
+
+  With the Ligoj CLI, as an administrator:
+
+  ```bash
+  ligoj configuration set --id "ligoj.file.path" --value "^/home/files/.*"
+  ```
+
+- **References.** [Ligoj: File](../DOC.md#file) · [Ligoj: File configuration](../DOC.md#file-configuration).

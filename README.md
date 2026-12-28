@@ -193,10 +193,12 @@ flowchart LR
 ### Going to production
 
 - **Identity:** replace the default identity plugin with a real provider, such as `plugin-id` with `plugin-id-ldap`, `plugin-id-sql` or `plugin-id-cognito`, or use [OAuth2/OIDC login](DOC.md#login).
-- **Encryption:** replace the default `app.crypto.password=public` with your own secret through `LIGOJ_API_CRYPTO` and `LIGOJ_WEB_CRYPTO`. See [Encryption](DOC.md#encryption).
+- **Encryption:** replace the public default master password through `LIGOJ_API_CRYPTO`. On an existing installation, [rotate it](DOC.md#replace-the-master-password) instead, or the stored secrets become unreadable.
 - **Database:** set your own `LIGOJ_DB_PASSWORD`, or use an [existing database server](DOC.md#existing-database-server).
 - **Administrator:** review the [initial user settings](DOC.md#administrator-user-reinitialisation).
 - **Network:** expose only `ligoj-ui`, behind TLS. `ligoj-api` must stay internal.
+- **Second factor:** set `ligoj.mfa.rp-id` to your domain before the first passkey. See [Multi-factor authentication](DOC.md#multi-factor-authentication).
+- **Check the result:** the [security score](docs/security-score.md) of **Administration › Information** rates these points and many more, and tells how to fix each one.
 
 ## Documentation
 
@@ -205,7 +207,7 @@ The full documentation is in **[DOC.md](DOC.md)**.
 | Topic | Read |
 |---|---|
 | **Concepts** | [Architecture](DOC.md#architecture) · [Features](DOC.md#features) · [Subscriptions](DOC.md#subscription) |
-| **Security** | [Security and RBAC](DOC.md#security) · [Login modes](DOC.md#login) · [API tokens](DOC.md#api-tokens) · [Audit](DOC.md#audit) |
+| **Security** | [Security and RBAC](DOC.md#security) · [Login modes](DOC.md#login) · [Second factor](DOC.md#multi-factor-authentication) · [Master password](DOC.md#master-password) · [Security score](docs/security-score.md) · [API tokens](DOC.md#api-tokens) · [Audit](DOC.md#audit) |
 | **Plugins** | [Plugin management](DOC.md#plugin-management) · [Installation](DOC.md#plugin-installation) · [Code signing](DOC.md#plugin-code-signing) · [Extension points](DOC.md#plugins-extension-points) |
 | **Operations** | [Application properties](DOC.md#application-level-properties) · [Logs](DOC.md#logs) · [Management endpoints and SBOM](DOC.md#management-endpoints) · [Troubleshooting](DOC.md#troubleshooting) |
 | **Integration** | [REST API and OpenAPI](DOC.md#openapi) · [Hooks](DOC.md#hook-configuration) · [Files](DOC.md#file-configuration) · [Branding the UI](DOC.md#customization-of-the-ui) |
