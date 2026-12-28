@@ -18,6 +18,7 @@ export default {
   'nav.cache': 'Cache',
   'nav.bench': 'Bench',
   'nav.tasks': 'Tâches',
+  'nav.metrics': 'Métriques',
   'nav.systemUsers': 'Utilisateurs système',
   'nav.profile': 'Profil',
   'node.iconMissing': 'Plugin indisponible',

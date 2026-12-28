@@ -1017,6 +1017,22 @@ curl -H "SM_UniversalID:ligoj-admin" http://localhost:8081/ligoj-api/manage/info
 
 In a normal deployment they are reached through the UI proxy, e.g. the SBOM at `http://localhost:8080/ligoj/manage/sbom` and the health probe at `http://localhost:8080/ligoj/manage/health`.
 
+### Metrics of Ligoj
+
+The page **Administration → Metrics** gathers the key figures for the administrators, with the main metrics of the API runtime. Its data comes from these endpoints, granted by the `.*` authorization only:
+
+| Endpoint                                             | Content                                                                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `rest/system/metrics`                                | Accounts, size of the database and its largest tables, last full read of the identity server. A part is `null` on error. |
+| `rest/system/metrics/clock`                          | Time of the API, and difference with the clock of the database, in milliseconds.                                         |
+| `rest/system/metrics/availability?days=90&zone=UTC` | Availability of the node instances, from 90 to 365 days: ratio, outages, longest outage and history.                     |
+
+The availability comes from the status changes recorded by the scheduled check of the nodes, `health.node`:
+
+- Between two checks, the last known status is assumed, even while the API is stopped.
+- The changes older than `event.retention` days are deleted. With less than 365 days, the oldest part of the year is unknown.
+- The size of the database is known for PostgreSQL and MySQL only. The numbers of rows are estimates of the database.
+
 ## API Tokens
 
 API tokens are used to authenticate API calls instead of a password or other credentials.

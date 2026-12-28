@@ -243,6 +243,7 @@ const BASE_NAV = [
       { labelKey: 'nav.cache', icon: 'mdi-database-clock', route: '/system/cache', match: '/system/cache', auth: 'system/cache' },
       { labelKey: 'nav.bench', icon: 'mdi-speedometer', route: '/system/bench', match: '/system/bench', auth: 'system/bench' },
       { labelKey: 'nav.tasks', icon: 'mdi-timer-sand', route: '/system/task', match: '/system/task', auth: 'system/task' },
+      { labelKey: 'nav.metrics', icon: 'mdi-chart-box-outline', route: '/system/metrics', match: '/system/metrics', auth: 'system/metrics' },
       { labelKey: 'nav.information', icon: 'mdi-information', route: '/system/information', match: '/system/information', auth: 'system' },
     ]
   },

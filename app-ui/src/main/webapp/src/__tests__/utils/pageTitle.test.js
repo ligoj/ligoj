@@ -22,6 +22,7 @@ describe('pageTitleKey', () => {
     ['/system/user', 'nav.systemUsers'],
     ['/system/cache', 'nav.cache'],
     ['/system/bench', 'nav.bench'],
+    ['/system/metrics', 'nav.metrics'],
     ['/system/task', 'nav.tasks'],
     ['/system/information', 'nav.information'],
     ['/system', 'nav.system'],

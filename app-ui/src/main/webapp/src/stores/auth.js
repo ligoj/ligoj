@@ -37,6 +37,7 @@ const NAV_CONFIG = [
       { id: 'system-node', label: 'Nodes', labelKey: 'nav.nodes', icon: 'mdi-server', route: '/system/node', auth: '^system/node' },
       { id: 'system-cache', label: 'Cache', labelKey: 'nav.cache', icon: 'mdi-database-refresh', route: '/system/cache', auth: '^system/cache' },
       { id: 'system-bench', label: 'Bench', labelKey: 'nav.bench', icon: 'mdi-speedometer', route: '/system/bench', auth: '^system/bench' },
+      { id: 'system-metrics', label: 'Metrics', labelKey: 'nav.metrics', icon: 'mdi-chart-box-outline', route: '/system/metrics', auth: '^system/metrics' },
     ],
   },
 ]
