@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 
 /**
  * Base test class for plugin search
@@ -21,26 +20,21 @@ public abstract class AbstractPluginTest extends org.ligoj.bootstrap.AbstractSer
 	protected static final Integer PROXY_PORT = 8122;
 
 	/**
-	 * Stub Maven Central with local JSON response files.
-	 * @param page0 Optional page result response file.
+	 * Stub the search of Maven Central with local JSON response files. Its "start" parameter is the index of the page.
+	 * @param pages Optional response files, one per page. The default one is used when <code>null</code>.
 	 * @throws IOException When the file cannot be read.
 	 */
-	protected void stubMavenCentral(String page0) throws IOException {
-		httpServer.stubFor(post(urlEqualTo("/api/internal/browse/components"))
-				.inScenario("pager")
-				.whenScenarioStateIs(STARTED)
-				.willReturn(aResponse().withStatus(HttpStatus.SC_OK)
-						.withBody(IOUtils.toString(
-								new ClassPathResource("mock-server/maven-repo/"+ (page0 == null ? "search.json": page0)).getInputStream(),
-								StandardCharsets.UTF_8)))
-				.willSetStateTo("page1"));
-		httpServer.stubFor(post(urlEqualTo("/api/internal/browse/components"))
-				.inScenario("pager")
-				.whenScenarioStateIs("page1")
-				.willReturn(aResponse().withStatus(HttpStatus.SC_OK)
-						.withBody(IOUtils.toString(
-								new ClassPathResource("mock-server/maven-repo/search-empty.json").getInputStream(),
-								StandardCharsets.UTF_8)))
-				.willSetStateTo(STARTED));
+	protected void stubMavenCentral(final String... pages) throws IOException {
+		final var files = pages == null || pages[0] == null ? new String[]{"search.json"} : pages;
+		for (var page = 0; page < files.length; page++) {
+			httpServer.stubFor(get(urlPathEqualTo("/solrsearch/select"))
+					.withQueryParam("q", equalTo("g:org.ligoj.plugin"))
+					.withQueryParam("rows", equalTo("200"))
+					.withQueryParam("start", equalTo(String.valueOf(page)))
+					.withQueryParam("wt", equalTo("json"))
+					.willReturn(aResponse().withStatus(HttpStatus.SC_OK)
+							.withBody(IOUtils.toString(new ClassPathResource("mock-server/maven-repo/" + files[page]).getInputStream(),
+									StandardCharsets.UTF_8))));
+		}
 	}
 }

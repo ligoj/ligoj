@@ -3,9 +3,7 @@
  */
 package org.ligoj.app.resource.plugin.repository;
 
-import jakarta.ws.rs.HttpMethod;
 import org.ligoj.bootstrap.core.curl.CurlProcessor;
-import org.ligoj.bootstrap.core.curl.CurlRequest;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -26,8 +24,17 @@ public class CentralRepositoryManager extends AbstractRemoteRepositoryManager {
 	private static final String DEFAULT_ARTIFACT_URL = "https://repo.maven.apache.org/maven2/";
 	private static final String DEFAULT_GROUP_ID = "org.ligoj.plugin";
 
-	// See https://central.sonatype.com/api/internal/browse/components
-	private static final String DEFAULT_SEARCH_URL = "https://central.sonatype.com/api/internal/browse/components";
+	/**
+	 * Search API of Maven Central.
+	 *
+	 * @see <a href="https://central.sonatype.org/search/rest-api-guide/">REST API guide</a>
+	 */
+	private static final String DEFAULT_SEARCH_URL = "https://central.sonatype.com/solrsearch/select";
+
+	/**
+	 * Number of artifacts of a page.
+	 */
+	private static final int PAGE_SIZE = 200;
 
 	@Override
 	public String getId() {
@@ -36,32 +43,30 @@ public class CentralRepositoryManager extends AbstractRemoteRepositoryManager {
 
 	@CacheResult(cacheName = "plugins-last-version-central")
 	public Map<String, Artifact> getLastPluginVersions() {
-		var result = new HashMap<String, Artifact>();
+		final var result = new HashMap<String, Artifact>();
 		try (var processor = new CurlProcessor(getSearchProxyHost(), getSearchProxyPort())) {
-			var page = 0;
-			final var groupId = getGroupId(DEFAULT_GROUP_ID);
+			final var baseUrl = getSearchUrl(DEFAULT_SEARCH_URL);
+			final var url = baseUrl + (baseUrl.contains("?") ? "&" : "?") + "q=g:" + getGroupId(DEFAULT_GROUP_ID) + "&rows=" + PAGE_SIZE
+					+ "&wt=json&start=";
 			final var jsonMapper = new ObjectMapper();
-			var components = new CentralSearchResult[0];
+			// For this API, "start" is the index of the page, not the one of the first artifact
+			var page = 0;
+			int total;
+			CentralSearchResult[] artifacts;
 			do {
-				final var request = new CurlRequest(HttpMethod.POST, getSearchUrl(DEFAULT_SEARCH_URL),
-						"{\"page\":" + page + ",\"size\":20,\"searchTerm\":\"\",\"sortField\":\"publishedDate\",\"sortDirection\":\"desc\",\"filter\":[\"namespace:"
-								+ groupId + "\"]}",
-						"content-type:application/json");
-				request.setSaveResponse(true);
-				processor.process(request);
-				final var searchResult = Objects.toString(request.getResponse(), "{\"components\":[]}");
-				// Extract artifacts
-				final var tree = jsonMapper.readTree(searchResult);
-				components = jsonMapper.treeToValue(tree.at("/components"), CentralSearchResult[].class);
-				for (var r : components) {
-					result.put(r.getArtifact(), new ArtifactVo(r));
+				final var searchResult = Objects.toString(processor.get(url + page, "Accept:application/json"),
+						"{\"response\":{\"numFound\":0,\"docs\":[]}}");
+				final var response = jsonMapper.readTree(searchResult).at("/response");
+				total = response.at("/numFound").asInt();
+				artifacts = jsonMapper.treeToValue(response.at("/docs"), CentralSearchResult[].class);
+				for (final var artifact : artifacts) {
+					result.put(artifact.getArtifact(), new ArtifactVo(artifact));
 				}
 				page++;
-			} while (components.length > 0);
+			} while (artifacts.length > 0 && result.size() < total);
 		}
 		return result;
 	}
-
 
 	@Override
 	public InputStream getArtifactInputStream(String groupId, String artifact, String version, final String classifier) throws IOException {

@@ -2834,7 +2834,7 @@ Java properties (injected in `CUSTOM_OPTS` with `-Dxxx=yyyy`) and Spring-Boot pr
 | ligoj.sslVerify                                       | `true`                                   | `false` disables the standard SSL verifications (domain name, certifications chain and validity).    |
 | logging.level.root                                    | `info`                                   | Configure default log verbosity of all internal components: Spring, Jetty, Hibernate,...             |
 | logging.level.<category>                              | *vary*                                   | See [log4j2.properties](app-api/src/main/resources/log4j2.properties) for specific category                      |
-| plugins.repository-manager.${repository}.search.url   | *depends on repository*                  | URL template to discover plugins.                                                                    |
+| plugins.repository-manager.${repository}.search.url   | *depends on repository*                  | URL to discover plugins. For `central`, the search API: `https://central.sonatype.com/solrsearch/select` |
 | plugins.repository-manager.${repository}.artifact.url | *depends on repository*                  | URL template to download plugins.                                                                    |
 | plugins.repository-manager.${repository}.groupId      | `org.ligoj.plugin`                       | Maven `groupId` to filter the Ligoj plugins                                                          |
 | server.port                                           | `${SERVER_PORT}`                         |                                                                                                      |

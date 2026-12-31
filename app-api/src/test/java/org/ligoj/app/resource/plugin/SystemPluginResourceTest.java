@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.ligoj.app.dao.system.SystemPluginRepository;
+import org.ligoj.app.model.Node;
 import org.ligoj.app.resource.plugin.repository.Artifact;
 import org.ligoj.app.resource.plugin.repository.CentralRepositoryManager;
 import org.ligoj.app.resource.plugin.repository.RepositoryManager;
@@ -145,20 +146,22 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 
 	@Test
 	void findAllNewVersion() throws IOException {
-		stubMavenCentral(null);
+		stubMavenCentral((String) null);
 		httpServer.start();
-		final var listener = mock(PluginListener.class);
-		registerSingleton("mockPluginListener", listener);
+		final var node = new Node();
+		node.setId("service:sample");
+		node.setName("Sample node");
+		em.persist(node);
 		try {
 			// This plug-in is available in the remote storage with a newer version
-			Assertions.assertEquals("0.0.1", findAll("0.0.0.8").getNewVersion());
-			Mockito.verify(listener, Mockito.atLeastOnce()).toVo();
-			Mockito.verify(listener, Mockito.atLeastOnce()).fillVo(ArgumentMatchers.any(), ArgumentMatchers.any(),
-					ArgumentMatchers.any());
+			final var plugin = findAll("0.0.0.8");
+			Assertions.assertEquals("0.0.1", plugin.getNewVersion());
+
+			// Completed by the listener of Ligoj
+			Assertions.assertEquals("Sample node", Assertions.assertInstanceOf(LigojPluginVo.class, plugin).getNode().getName());
 		} finally {
 			destroySingleton("sampleService");
 			destroySingleton("sampleTool");
-			destroySingleton("mockPluginListener");
 		}
 	}
 
@@ -212,7 +215,7 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 
 	@Test
 	void findAllSameVersion() throws IOException {
-		stubMavenCentral(null);
+		stubMavenCentral((String) null);
 		httpServer.start();
 
 		try {
@@ -549,7 +552,7 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 	@Test
 	void findAllOrphan() throws IOException, ClassNotFoundException, InstantiationException, IllegalAccessException,
 			IllegalArgumentException, InvocationTargetException, SecurityException {
-		stubMavenCentral(null);
+		stubMavenCentral((String) null);
 		httpServer.start();
 
 		try (var scope = new ThreadClassLoaderScope(new URLClassLoader(
@@ -570,7 +573,7 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 	@Test
 	void findAllJustInstalled() throws IOException, ClassNotFoundException, InstantiationException,
 			IllegalAccessException, IllegalArgumentException, InvocationTargetException, SecurityException {
-		stubMavenCentral(null);
+		stubMavenCentral((String) null);
 		httpServer.start();
 
 		try (var scope = new ThreadClassLoaderScope(new URLClassLoader(
@@ -1128,7 +1131,7 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 		httpServer.stubFor(get(urlEqualTo("/maven2/org/ligoj/plugin/plugin-sample/0.0.1/plugin-sample-0.0.1.jar"))
 				.willReturn(aResponse().withStatus(HttpStatus.SC_OK).withBody(IOUtils.toByteArray(
 						new ClassPathResource("mock-server/maven-repo/plugin-sample-0.0.1.jar").getInputStream()))));
-		stubMavenCentral(null);
+		stubMavenCentral((String) null);
 	}
 
 	@Test
@@ -1505,7 +1508,7 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 	}
 
 	private List<Artifact> searchPluginsInMavenRepo(final String query) throws IOException {
-		stubMavenCentral(null);
+		stubMavenCentral((String) null);
 		httpServer.start();
 		return resource.search(query, "central");
 	}
@@ -1537,7 +1540,7 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 
 	@Test
 	void invalidateLastPluginVersions() throws IOException {
-		stubMavenCentral(null);
+		stubMavenCentral((String) null);
 		httpServer.start();
 		final var versions = centralRepositoryManager.getLastPluginVersions();
 		Assertions.assertEquals(versions.keySet(), centralRepositoryManager.getLastPluginVersions().keySet());

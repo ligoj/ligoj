@@ -1,0 +1,14 @@
+{
+  "response": {
+    "numFound": 3,
+    "start": 1,
+    "docs": [
+      {
+        "g": "org.ligoj.plugin",
+        "a": "plugin-c",
+        "latestVersion": "1.0.0",
+        "p": "jar"
+      }
+    ]
+  }
+}
