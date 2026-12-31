@@ -16,7 +16,7 @@
 	<name>Ligoj - UI</name>
 	<properties>
 		<jetty.properties>${project.build.outputDirectory}/META-INF/jetty/jetty-dev.properties</jetty.properties>
-		<sonar.sources>src/main/java,src/main/webapp/main</sonar.sources>
+		<sonar.sources>src/main/java,src/main/webapp/src</sonar.sources>
 		<antrun.spawn>true</antrun.spawn>
 	</properties>
 	<scm>
