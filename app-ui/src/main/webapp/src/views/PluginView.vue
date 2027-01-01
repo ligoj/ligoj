@@ -82,7 +82,7 @@ async function activate(path) {
 watch(() => route.path, (path) => {
   // Only activate on catch-all routes (not named routes)
   if (route.name === 'not-found' || route.name === 'plugin') {
-    activate(path)
+    void activate(path)
   }
 }, { immediate: true })
 </script>

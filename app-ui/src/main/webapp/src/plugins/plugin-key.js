@@ -12,5 +12,5 @@ export function pluginIdFromKey(key) {
   // Already in short form (no `service:`/`feature:` prefix and no colons)?
   // Keep it as-is — used by tests and the REQUIRED_PLUGINS list.
   if (!key.includes(':')) return key
-  return key.replace(/^(service|feature):/, '').replace(/:/g, '-')
+  return key.replace(/^(service|feature):/, '').replaceAll(':', '-')
 }

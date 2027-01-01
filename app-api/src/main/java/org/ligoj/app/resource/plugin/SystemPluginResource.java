@@ -427,7 +427,7 @@ public class SystemPluginResource implements ISessionSettingsProvider {
 	 * @return Trim version.
 	 */
 	protected String toTrimmedVersion(final String extendedVersion) {
-		var trim = Arrays.stream(StringUtils.split(extendedVersion, "-Z.")).dropWhile(s -> !s.matches("^(Z?\\d+.*)"))
+		var trim = Arrays.stream(StringUtils.split(extendedVersion, "-Z.")).dropWhile(s -> !s.matches("Z?\\d.*"))
 				.map(s -> StringUtils.defaultIfBlank(RegExUtils.replaceFirst(s, "^0+(?=\\d)", ""), "0"))
 				.collect(Collectors.joining(".")).replace(".SNAPSHOT", "-SNAPSHOT")
 				.replaceFirst("([^-])SNAPSHOT", "$1-SNAPSHOT");

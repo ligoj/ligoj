@@ -35,7 +35,7 @@ export function fallbackToolColor(name) {
   if (KNOWN_TOOL_COLORS[name]) return KNOWN_TOOL_COLORS[name]
   let hash = 0
   const s = String(name || '')
-  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) >>> 0
+  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.codePointAt(i)) >>> 0
   return TOOL_PALETTE[hash % TOOL_PALETTE.length]
 }
 
@@ -78,7 +78,7 @@ const COLOR_RE = /(?:fill|stroke|stop-color)\s*[=:]\s*["']?\s*(#[0-9a-fA-F]{3}(?
 
 function toRgb(hex) {
   const h = hex.length === 4 ? '#' + [...hex.slice(1)].map((c) => c + c).join('') : hex
-  return { hex: h.toLowerCase(), r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16) }
+  return { hex: h.toLowerCase(), r: Number.parseInt(h.slice(1, 3), 16), g: Number.parseInt(h.slice(3, 5), 16), b: Number.parseInt(h.slice(5, 7), 16) }
 }
 
 function hsl({ r, g, b }) {

@@ -11,7 +11,7 @@ import * as host from '@/host.js'
 describe('sharedImports — the shared names a plugin bundle imports', () => {
   it('reads the named imports of the Rolldown output, aliases dropped', () => {
     const bundle = 'import { VIcon as e, remoteSearchField as t, useI18nStore as i } from "@ligoj/host";\nimport { h as a } from "vue";\nvar o = 1;\n'
-    expect(sharedImports(bundle)).toEqual({ '@ligoj/host': ['VIcon', 'remoteSearchField', 'useI18nStore'], vue: ['h'] })
+    expect(sharedImports(bundle)).toEqual({ '@ligoj/host': ['remoteSearchField', 'useI18nStore', 'VIcon'], vue: ['h'] })
   })
 
   it('reads minified and multi-line statements, and re-exports', () => {

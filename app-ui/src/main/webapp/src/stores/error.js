@@ -514,7 +514,7 @@ export const useErrorStore = defineStore('error', () => {
     if (!message.includes(' ') && i18n.t(key) !== key) return tMessage(message, body.parameters)
     const parameters = Array.isArray(body.parameters) ? body.parameters : (body.parameters == null ? [] : [body.parameters])
     let i = 0
-    return message.replace(/\{\}/g, () => (i < parameters.length ? String(parameters[i++]) : '{}'))
+    return message.replaceAll('{}', () => (i < parameters.length ? String(parameters[i++]) : '{}'))
   }
 
   function pushBusinessError(body, status) {

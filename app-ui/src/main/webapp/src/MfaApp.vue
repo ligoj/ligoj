@@ -108,7 +108,7 @@ function select(device) {
   error.value = ''
 }
 // The devices to choose from, recorded by the backend at the primary authentication
-;(async () => {
+void (async () => {
   try {
     const resp = await fetch('login/mfa', { headers: { Accept: 'application/json' }, credentials: 'include' })
     if (!resp.ok) return

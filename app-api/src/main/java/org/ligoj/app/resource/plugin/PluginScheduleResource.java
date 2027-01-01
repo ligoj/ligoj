@@ -2,6 +2,7 @@ package org.ligoj.app.resource.plugin;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -395,7 +396,7 @@ public class PluginScheduleResource implements ISessionSettingsProvider, Schedul
 		if (cron == null || !CronExpression.isValidExpression(cron)) {
 			return null;
 		}
-		final var next = CronExpression.parse(cron).next(ZonedDateTime.now());
+		final var next = CronExpression.parse(cron).next(ZonedDateTime.now(ZoneId.systemDefault()));
 		return next == null ? null : next.toInstant();
 	}
 

@@ -108,7 +108,7 @@ watch(() => props.modelValue, (open) => {
   if (!open) return
   verifyQuery.value = ''
   verifyOptions.value = { page: 1, itemsPerPage: 25, sortBy: [] }
-  if (!spec.value && !specLoading.value) loadSpec()
+  if (!spec.value && !specLoading.value) void loadSpec()
 }, { immediate: true })
 
 async function loadSpec() {

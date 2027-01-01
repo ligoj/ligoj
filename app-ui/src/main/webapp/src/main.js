@@ -57,7 +57,7 @@ app.use(i18n)
 // a deployment without plugin-prov never fetches `/main/prov/vue/index.js`.
 // Without a session (expired, redirect to the login page) nothing is loaded:
 // App.vue redirects as soon as it mounts.
-  ; (async () => {
+  void (async () => {
     const auth = useAuthStore()
     const ok = await auth.fetchSession()
     if (ok) {

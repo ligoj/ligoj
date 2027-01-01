@@ -7,6 +7,8 @@
  */
 import { reactive } from 'vue'
 
+const byName = (a, b) => a.localeCompare(b)
+
 /** The import map specifiers a plugin bundle shares with the host. */
 export const SHARED_SPECIFIERS = ['@ligoj/host', 'vue', 'vue-router', 'pinia', 'vuetify']
 
@@ -51,7 +53,7 @@ export function sharedImports(source) {
     if (keyword === 'import' && head && !head.startsWith('*')) names.add('default')
     result[specifier] = names
   }
-  return Object.fromEntries(Object.entries(result).map(([specifier, names]) => [specifier, [...names].sort()]))
+  return Object.fromEntries(Object.entries(result).map(([specifier, names]) => [specifier, [...names].sort(byName)]))
 }
 
 /**
@@ -124,7 +126,7 @@ export function pluginIncompatibility(pluginId) {
 
 /** @returns {Array<{id: string, missing: Object<string, string[]>}>} The incompatible plugins, sorted by id. */
 export function pluginIncompatibilities() {
-  return Object.keys(incompatibles).sort().map((id) => ({ id, ...incompatibles[id] }))
+  return Object.keys(incompatibles).sort(byName).map((id) => ({ id, ...incompatibles[id] }))
 }
 
 /**
@@ -158,7 +160,7 @@ export async function checkBundle(pluginId, url) {
  * @returns {Array<{code: string, parameters: {plugins: string}, link: string}>} One coded warning, or none.
  */
 export function incompatibilityWarnings() {
-  const ids = Object.keys(incompatibles).sort()
+  const ids = Object.keys(incompatibles).sort(byName)
   return ids.length ? [{ code: 'plugin-incompatible', parameters: { plugins: ids.join(', ') }, link: '/system/plugin' }] : []
 }
 

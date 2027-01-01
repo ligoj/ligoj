@@ -31,7 +31,7 @@ function getAt(item, key) {
 
 function csvEscape(v) {
   const s = stringify(v)
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
 }
 
 /* --------- column filtering --------- */
