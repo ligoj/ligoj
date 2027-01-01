@@ -3,6 +3,9 @@
  */
 package org.ligoj.boot.web;
 
+import org.eclipse.jetty.ee11.servlet.ErrorPageErrorHandler;
+import org.eclipse.jetty.ee11.webapp.AbstractConfiguration;
+import org.eclipse.jetty.ee11.webapp.WebAppContext;
 import org.ligoj.app.http.proxy.BackendProxyServlet;
 import org.ligoj.app.http.proxy.UiSecurityFacts;
 import org.ligoj.app.http.proxy.HtmlProxyFilter;
@@ -19,6 +22,7 @@ import org.springframework.boot.web.error.ErrorPage;
 import org.springframework.boot.web.error.ErrorPageRegistrar;
 import org.springframework.boot.jetty.servlet.JettyServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
+import org.springframework.boot.web.server.autoconfigure.servlet.ForwardedHeaderFilterCustomizer;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.boot.web.servlet.support.SpringBootServletInitializer;
@@ -190,6 +194,36 @@ public class Application extends SpringBootServletInitializer {
 		return factory -> java.util.stream.Stream.of("src/main/webapp", "app-ui/src/main/webapp")
 				.map(java.io.File::new).filter(java.io.File::isDirectory).findFirst()
 				.ifPresent(factory::setDocumentRoot);
+	}
+
+	/**
+	 * Configure the page of the errors without their own one, see {@link #containerCustomizer()}. The default page of Jetty
+	 * shows the Java classes, the servlet and the stack trace to anyone.
+	 *
+	 * @return The Jetty factory customizer setting an error page for each kind of error.
+	 */
+	@Bean
+	public WebServerFactoryCustomizer<JettyServletWebServerFactory> defaultErrorPages() {
+		// This configuration runs after the one of Spring Boot, which creates the error handler
+		return factory -> factory.addConfigurations(new AbstractConfiguration(new AbstractConfiguration.Builder()) {
+			@Override
+			public void configure(final WebAppContext context) {
+				final var handler = (ErrorPageErrorHandler) context.getErrorHandler();
+				handler.addErrorPage(400, 499, "/400.html");
+				handler.addErrorPage(500, 599, "/500.html");
+			}
+		});
+	}
+
+	/**
+	 * Keep the redirects relative to the address known by the browser. The <code>X-Forwarded-Host</code> header is sent by
+	 * the reverse proxy, but also by any client when this proxy does not replace it: it must not choose the target host.
+	 *
+	 * @return The customizer of the filter reading the headers of the reverse proxy.
+	 */
+	@Bean
+	public ForwardedHeaderFilterCustomizer relativeRedirects() {
+		return filter -> filter.setRelativeRedirects(true);
 	}
 
 	/**
