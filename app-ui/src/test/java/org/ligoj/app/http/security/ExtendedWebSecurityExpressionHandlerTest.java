@@ -18,6 +18,13 @@ import static org.mockito.Mockito.when;
 class ExtendedWebSecurityExpressionHandlerTest {
 
 	@Test
+	void getAuthentication() {
+		final var authentication = mock(Authentication.class);
+		Assertions.assertSame(authentication, new ExtendedWebSecurityExpressionHandler()
+				.createSecurityExpressionRoot(authentication, mock(RequestAuthorizationContext.class)).getAuthentication());
+	}
+
+	@Test
 	void testHasHeader() {
 		var invocation = mock(RequestAuthorizationContext.class);
 		var request = mock(HttpServletRequest.class);

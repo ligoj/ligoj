@@ -1,14 +1,19 @@
 package org.ligoj.app.resource.plugin;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +31,9 @@ import org.ligoj.bootstrap.resource.system.configuration.ConfigurationResource;
 import org.ligoj.bootstrap.resource.system.session.ApplicationSettings;
 import org.ligoj.bootstrap.resource.system.session.SessionSettings;
 import org.ligoj.bootstrap.core.plugin.PluginVo;
+import org.mockito.ArgumentCaptor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.scheduling.support.CronTrigger;
 
 /**
  * Test class of {@link PluginScheduleResource}, with an in-memory configuration.
@@ -111,6 +119,79 @@ class PluginScheduleResourceTest {
 	}
 
 	@Test
+	void updateNoCron() {
+		final var vo = edition(true, false, true);
+		vo.setMaintenanceCron(null);
+		Assertions.assertEquals("maintenanceCron",
+				Assertions.assertThrows(ValidationJsonException.class, () -> resource.update(vo)).getErrors().keySet()
+						.iterator().next());
+		Assertions.assertTrue(store.isEmpty());
+	}
+
+	@Test
+	void rescheduleInvalidStoredCron() {
+		// Written by another way than this resource: ignored, the other job is still scheduled
+		final var scheduler = replaceScheduler();
+		store.put(PluginScheduleResource.CONF_CHECK, "true");
+		store.put(PluginScheduleResource.CONF_CHECK_CRON, "every day");
+		store.put(PluginScheduleResource.CONF_MAINTENANCE, "true");
+		resource.reschedule();
+		verify(scheduler, times(1)).schedule(any(Runnable.class), eq(new CronTrigger(PluginScheduleResource.DEFAULT_MAINTENANCE_CRON)));
+		verify(scheduler, never()).schedule(any(Runnable.class), eq(new CronTrigger(PluginScheduleResource.DEFAULT_CHECK_CRON)));
+		final var check = resource.getScheduledTasks().getFirst();
+		Assertions.assertEquals("every day", check.getExpression());
+		Assertions.assertNull(check.getNextExecution());
+	}
+
+	@Test
+	void notStarted() throws IllegalAccessException {
+		// Neither started, nor scheduled: nothing to do and nothing to stop
+		final var resource = new PluginScheduleResource();
+		FieldUtils.writeField(resource, "configuration", configuration, true);
+		store.put(PluginScheduleResource.CONF_CHECK, "true");
+		resource.reschedule();
+		Assertions.assertNull(FieldUtils.readField(resource, "checkTask", true));
+		Assertions.assertDoesNotThrow(resource::destroy);
+	}
+
+	/**
+	 * Replace the started scheduler by a mock one, to run the scheduled jobs on demand.
+	 */
+	private ThreadPoolTaskScheduler replaceScheduler() {
+		resource.destroy();
+		final var scheduler = mock(ThreadPoolTaskScheduler.class);
+		Assertions.assertDoesNotThrow(() -> FieldUtils.writeField(resource, "scheduler", scheduler, true));
+		return scheduler;
+	}
+
+	@Test
+	void scheduledCheck() throws IOException {
+		final var scheduler = replaceScheduler();
+		store.put(PluginScheduleResource.CONF_CHECK, "true");
+		resource.reschedule();
+		final var job = ArgumentCaptor.forClass(Runnable.class);
+		verify(scheduler).schedule(job.capture(), eq(new CronTrigger(PluginScheduleResource.DEFAULT_CHECK_CRON)));
+
+		// The state is read by the job itself, so while it is running
+		final var running = new ArrayList<String>();
+		when(plugins.findAll("central")).thenAnswer(_ -> {
+			running.add(resource.getScheduledTasks().getFirst().getStatus());
+			return List.of(vo("plugin-a", "2.0.0", null));
+		});
+		job.getValue().run();
+		Assertions.assertEquals(List.of("running"), running);
+		Assertions.assertEquals("plugin-a:2.0.0", store.get(PluginScheduleResource.CONF_CHECK_UPDATES));
+		Assertions.assertEquals("succeeded", resource.getScheduledTasks().getFirst().getLastStatus());
+		Assertions.assertEquals("scheduled", resource.getScheduledTasks().getFirst().getStatus());
+
+		// A failure does not stop the next executions: recorded, not thrown
+		when(plugins.getLastPluginVersions("central")).thenReturn(Map.of());
+		Assertions.assertDoesNotThrow(() -> job.getValue().run());
+		Assertions.assertEquals("failed", resource.getScheduledTasks().getFirst().getLastStatus());
+		Assertions.assertEquals("plugin-repository-unreadable", resource.getScheduledTasks().getFirst().getLastError());
+	}
+
+	@Test
 	void updateSchedules() throws IOException {
 		when(plugins.findAll("central")).thenReturn(List.of());
 		resource.update(edition(true, true, true));
@@ -148,6 +229,28 @@ class PluginScheduleResourceTest {
 		Assertions.assertTrue(Long.parseLong(store.get(PluginScheduleResource.CONF_CHECK_LAST)) > 0);
 		Assertions.assertEquals(Map.of("plugin-a", "2.0.0"), resource.get().getAvailableUpdates());
 		Assertions.assertNotNull(resource.get().getLastCheck());
+	}
+
+	@Test
+	void checkDownloadFailure() throws IOException {
+		store.put(PluginScheduleResource.CONF_CHECK, "true");
+		store.put(PluginScheduleResource.CONF_UPDATE, "true");
+		when(plugins.findAll("central")).thenReturn(List.of(vo("plugin-a", "2.0.0", null), vo("plugin-b", "3.0.0", null)));
+		doThrow(new ValidationJsonException("artifact", "cannot-be-installed")).when(plugins).install("plugin-a", "2.0.0", "central", true);
+
+		// The other plug-ins are downloaded, and the failed one stays available
+		Assertions.assertEquals(Map.of("plugin-a", "2.0.0", "plugin-b", "3.0.0"), resource.check());
+		verify(plugins).install("plugin-b", "3.0.0", "central", true);
+		Assertions.assertEquals("plugin-a:2.0.0,plugin-b:3.0.0", store.get(PluginScheduleResource.CONF_CHECK_UPDATES));
+	}
+
+	@Test
+	void checkNowWithDisabledAutomation() throws IOException {
+		// The automatic update depends on the automatic check: a manual check downloads nothing without it
+		store.put(PluginScheduleResource.CONF_UPDATE, "true");
+		when(plugins.findAll("central")).thenReturn(List.of(vo("plugin-a", "2.0.0", null)));
+		Assertions.assertEquals(Map.of("plugin-a", "2.0.0"), resource.checkNow().getAvailableUpdates());
+		verify(plugins, never()).install(anyString(), anyString(), anyString(), anyBoolean());
 	}
 
 	@Test
@@ -194,6 +297,16 @@ class PluginScheduleResourceTest {
 		Assertions.assertEquals(1, resource.get().getStagedUpdates());
 		resource.maintenance();
 		verify(plugins).restart();
+	}
+
+	@Test
+	void maintenanceRestartFailure() throws IOException {
+		when(plugins.findAll("central")).thenReturn(List.of(vo("plugin-a", "2.0.0", "2.0.0")));
+		doThrow(new IllegalStateException("restart refused")).when(plugins).restart();
+		Assertions.assertDoesNotThrow(() -> resource.maintenance());
+		final var task = resource.getScheduledTasks().get(1);
+		Assertions.assertEquals("failed", task.getLastStatus());
+		Assertions.assertEquals("restart refused", task.getLastError());
 	}
 
 	@Test
@@ -253,9 +366,14 @@ class PluginScheduleResourceTest {
 		Assertions.assertEquals(Map.of("plugin-a", "2.0.0", "plugin-b", "3.0.0-SNAPSHOT"),
 				PluginScheduleResource.parseUpdates(" plugin-a:2.0.0 , plugin-b:3.0.0-SNAPSHOT,,broken"));
 		Assertions.assertTrue(PluginScheduleResource.parseUpdates(null).isEmpty());
+		// The last version of an artifact is kept
+		Assertions.assertEquals(Map.of("plugin-a", "2.0.0"), PluginScheduleResource.parseUpdates("plugin-a:1.0.0,plugin-a:2.0.0"));
 		Assertions.assertEquals("plugin-a:2.0.0,plugin-b:3.0.0", PluginScheduleResource
 				.formatUpdates(PluginScheduleResource.parseUpdates("plugin-b:3.0.0,plugin-a:2.0.0")));
 		Assertions.assertNull(PluginScheduleResource.next("not a cron"));
+		Assertions.assertNull(PluginScheduleResource.next(null));
+		// A valid expression without any matching date: the 30th of February
+		Assertions.assertNull(PluginScheduleResource.next("0 0 0 30 2 *"));
 		Assertions.assertNotNull(PluginScheduleResource.next("0 0 3 * * *"));
 	}
 }

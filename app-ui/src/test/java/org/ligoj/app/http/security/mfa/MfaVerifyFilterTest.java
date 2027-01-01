@@ -1,6 +1,9 @@
 package org.ligoj.app.http.security.mfa;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
@@ -15,6 +18,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -59,6 +63,9 @@ class MfaVerifyFilterTest {
 		final var chain2 = new MockFilterChain();
 		filter.doFilter(request("POST", "/rest/session", true), new MockHttpServletResponse(), chain2);
 		Assertions.assertNotNull(chain2.getRequest());
+		final var chain3 = new MockFilterChain();
+		filter.doFilter(request("GET", "/rest/session", true), new MockHttpServletResponse(), chain3);
+		Assertions.assertNotNull(chain3.getRequest());
 	}
 
 	@Test
@@ -71,10 +78,38 @@ class MfaVerifyFilterTest {
 	}
 
 	@Test
+	void unauthenticatedWithoutValidToken() throws Exception {
+		// No authentication at all, then a token not yet authenticated
+		for (final var authentication : new Authentication[] { null, UsernamePasswordAuthenticationToken.unauthenticated("junit", "N/A") }) {
+			SecurityContextHolder.getContext().setAuthentication(authentication);
+			final var response = new MockHttpServletResponse();
+			final var chain = new MockFilterChain();
+			filter.doFilter(request("POST", "/login/mfa", true), response, chain);
+			Assertions.assertEquals(401, response.getStatus());
+			Assertions.assertEquals("{\"code\":\"unauthorized\"}", response.getContentAsString());
+			Assertions.assertNull(chain.getRequest());
+		}
+		verifyNoInteractions(client);
+	}
+
+	@Test
 	void nothingPending() throws Exception {
 		final var response = new MockHttpServletResponse();
 		filter.doFilter(request("POST", "/login/mfa", false), response, new MockFilterChain());
 		Assertions.assertEquals(204, response.getStatus());
+	}
+
+	@Test
+	void nothingPendingInTheSession() throws Exception {
+		// The session exists, the second factor is already verified: nothing to check, nothing to challenge
+		for (final var request : new MockHttpServletRequest[] { request("POST", "/login/mfa", false), request("GET", "/login/mfa/passkey", false) }) {
+			request.getSession(true);
+			request.setParameter("code", "123456");
+			final var response = new MockHttpServletResponse();
+			filter.doFilter(request, response, new MockFilterChain());
+			Assertions.assertEquals(204, response.getStatus());
+		}
+		verifyNoInteractions(client);
 	}
 
 	@Test
@@ -83,6 +118,21 @@ class MfaVerifyFilterTest {
 		filter.doFilter(request("POST", "/login/mfa", true), response, new MockFilterChain());
 		Assertions.assertEquals(400, response.getStatus());
 		Assertions.assertTrue(response.getContentAsString().contains("mfa-code-required"));
+	}
+
+	@Test
+	void missingCodeInBody() throws Exception {
+		// A JSON body without content, then a body of another type: no code to read
+		for (final var body : new String[][] { { "application/json", " " }, { "text/plain", "{\"code\":\"123456\"}" } }) {
+			final var request = request("POST", "/login/mfa", true);
+			request.setContentType(body[0]);
+			request.setContent(body[1].getBytes(StandardCharsets.UTF_8));
+			final var response = new MockHttpServletResponse();
+			filter.doFilter(request, response, new MockFilterChain());
+			Assertions.assertEquals(400, response.getStatus());
+			Assertions.assertEquals("{\"code\":\"mfa-code-required\"}", response.getContentAsString());
+		}
+		verifyNoInteractions(client);
 	}
 
 	@Test
@@ -149,6 +199,22 @@ class MfaVerifyFilterTest {
 		filter.doFilter(request, response, new MockFilterChain());
 		Assertions.assertEquals(204, response.getStatus());
 		Assertions.assertNull(request.getSession().getAttribute(MfaSupport.ATTRIBUTE_PENDING));
+	}
+
+	@Test
+	void verifiedWithoutUsableDevice() throws Exception {
+		// Blank or not a number: checked against all the devices of the user
+		when(client.verify("junit", "123456", null)).thenReturn(true);
+		for (final var device : new String[] { "", "phone" }) {
+			final var request = request("POST", "/login/mfa", true);
+			request.setParameter("code", "123456");
+			request.setParameter("device", device);
+			final var response = new MockHttpServletResponse();
+			filter.doFilter(request, response, new MockFilterChain());
+			Assertions.assertEquals(204, response.getStatus());
+			Assertions.assertNull(request.getSession().getAttribute(MfaSupport.ATTRIBUTE_PENDING));
+		}
+		verify(client, times(2)).verify("junit", "123456", null);
 	}
 
 	@Test

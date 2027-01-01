@@ -7,10 +7,12 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.jupiter.api.Test;
+import org.ligoj.app.http.security.mfa.MfaVerifyFilter;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.error.ErrorPageRegistry;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.util.StringUtils;
 
 import static org.mockito.Mockito.mock;
@@ -29,6 +31,7 @@ class ApplicationTest {
 		System.clearProperty("security.pre-auth-principal");
 		System.clearProperty("security.pre-auth-credentials");
 		System.clearProperty("security.pre-auth-logout");
+		System.clearProperty("security.mfa.enabled");
 		if (OLD_CLASSPATH == null) {
 			System.clearProperty("java.class.path");
 		} else {
@@ -91,6 +94,25 @@ class ApplicationTest {
 		System.setProperty("security.pre-auth-logout", "https://signin.sample.com");
 		Application.main(getArgs(getClass().getName()));
 		Assertions.assertEquals(0, SpringApplication.exit(Application.lastContext));
+	}
+
+	@Test
+	void configureMfa() {
+		// The verification endpoint is only there when the second factor is enabled
+		Assertions.assertTrue(hasMfaFilter("true"));
+		Assertions.assertFalse(hasMfaFilter("false"));
+	}
+
+	private boolean hasMfaFilter(final String enabled) {
+		System.setProperty("security.mfa.enabled", enabled);
+		try {
+			Application.main(getArgs(getClass().getName()));
+			final var chain = Application.lastContext.getBean("filterChain", SecurityFilterChain.class);
+			return chain.getFilters().stream().anyMatch(MfaVerifyFilter.class::isInstance);
+		} finally {
+			System.clearProperty("security.mfa.enabled");
+			SpringApplication.exit(Application.lastContext);
+		}
 	}
 
 	@Test

@@ -180,6 +180,50 @@ class LigojOpenApiCustomizerTest extends AbstractJavaDocTest {
 	}
 
 	@Test
+	void customizeOutOfPlugins() {
+		// The package of this resource does not belong to any plug-in: tagged with the first segment of its path
+		Assertions.assertEquals(List.of("foo"), getTags(customizer, String.class, "length"));
+	}
+
+	@Test
+	void customizeSamePackage() throws IOException {
+		// Same package and same type: the alphabetical order makes the choice deterministic
+		final var repository = mock(SystemPluginRepository.class);
+		final var plugins = new ArrayList<SystemPlugin>();
+		for (final var artifact : new String[] { "tool-b", "tool-a", "tool-c" }) {
+			final var plugin = new SystemPlugin();
+			plugin.setBasePackage(SampleTool2.class.getPackageName());
+			plugin.setArtifact(artifact);
+			plugin.setType("TOOL");
+			plugins.add(plugin);
+		}
+		when(repository.findAll()).thenReturn(plugins);
+		Assertions.assertEquals(List.of("tool-a"), getTags(new LigojOpenApiCustomizer(newJavadocUrls(), repository), SampleTool2.class, "test"));
+	}
+
+	/**
+	 * Return the tags of a resource with a single operation, available at <code>/foo/bar</code>.
+	 */
+	private List<String> getTags(final LigojOpenApiCustomizer customizer, final Class<?> resource, final String methodName) {
+		final var cri = new ClassResourceInfo(resource);
+		cri.setMethodDispatcher(new MethodDispatcher());
+		cri.setURITemplate(new URITemplate("foo/bar"));
+		final var method = MethodUtils.getMatchingMethod(resource, methodName);
+		final var ori = new OperationResourceInfo(method, cri, new URITemplate(""), "GET", "application/json", "application/json", Collections.emptyList(), true);
+		cri.getMethodDispatcher().bind(ori, method);
+		customizer.setClassResourceInfos(List.of(cri));
+
+		final var operation = new Operation();
+		operation.setResponses(new ApiResponses());
+		final var oas = new OpenAPI();
+		oas.setComponents(new Components().schemas(new HashMap<>()));
+		oas.setPaths(new io.swagger.v3.oas.models.Paths());
+		oas.getPaths().put("/foo/bar", new PathItem().get(operation));
+		customizer.customize(oas);
+		return operation.getTags();
+	}
+
+	@Test
 	void normalize() {
 		Assertions.assertEquals("/root/path/{foo}/{bar}", customizer.getNormalizedPath("/root", "/path/{foo:some}/{bar:other}"));
 		Assertions.assertEquals("/", customizer.getNormalizedPath("", ""));

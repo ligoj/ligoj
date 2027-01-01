@@ -122,6 +122,22 @@ class MfaAuthenticationSuccessHandlerTest {
 	}
 
 	@Test
+	void unavailableWithoutSessionRefusesLogin() throws Exception {
+		final var client = mock(MfaClient.class);
+		when(client.state("junit")).thenReturn(new MfaClient.MfaState(true, "[]", true));
+		final var delegate = mock(AuthenticationSuccessHandler.class);
+		final var request = request();
+		SecurityContextHolder.getContext().setAuthentication(authentication);
+		final var response = new MockHttpServletResponse();
+		new MfaAuthenticationSuccessHandler(delegate, client, false, "email").onAuthenticationSuccess(request, response, authentication);
+		verify(delegate, never()).onAuthenticationSuccess(any(), any(), any());
+		// Refused the same way, and no session is created for the refused user
+		Assertions.assertEquals("/ligoj/login.html?unavailable", response.getRedirectedUrl());
+		Assertions.assertNull(request.getSession(false));
+		Assertions.assertNull(SecurityContextHolder.getContext().getAuthentication());
+	}
+
+	@Test
 	void unavailableRestStyleRefusesLogin() throws Exception {
 		final var client = mock(MfaClient.class);
 		when(client.state("junit")).thenReturn(new MfaClient.MfaState(true, "[]", true));

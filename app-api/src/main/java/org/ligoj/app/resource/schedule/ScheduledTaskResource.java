@@ -14,7 +14,6 @@ import org.springframework.scheduling.config.FixedDelayTask;
 import org.springframework.scheduling.config.FixedRateTask;
 import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
-import org.springframework.scheduling.config.TaskExecutionOutcome;
 import org.springframework.scheduling.config.TriggerTask;
 import org.springframework.scheduling.support.ScheduledMethodRunnable;
 import org.springframework.stereotype.Service;
@@ -94,21 +93,19 @@ public class ScheduledTaskResource {
 
 		// Last execution, tracked by Spring since 6.2
 		final var outcome = task.getLastExecutionOutcome();
-		if (outcome != null && outcome.status() != TaskExecutionOutcome.Status.NONE) {
-			vo.setLastExecution(outcome.executionTime());
-			switch (outcome.status()) {
-			case STARTED -> vo.setStatus("running");
-			case SUCCESS -> vo.setLastStatus("succeeded");
-			case ERROR -> {
-				vo.setLastStatus("failed");
-				final var throwable = outcome.throwable();
-				vo.setLastError(throwable == null ? null
-						: StringUtils.defaultIfBlank(throwable.getMessage(), throwable.getClass().getSimpleName()));
-			}
-			default -> {
-				// Nothing to add
-			}
-			}
+		vo.setLastExecution(outcome.executionTime());
+		switch (outcome.status()) {
+		case STARTED -> vo.setStatus("running");
+		case SUCCESS -> vo.setLastStatus("succeeded");
+		case ERROR -> {
+			vo.setLastStatus("failed");
+			final var throwable = outcome.throwable();
+			vo.setLastError(throwable == null ? null
+					: StringUtils.defaultIfBlank(throwable.getMessage(), throwable.getClass().getSimpleName()));
+		}
+		default -> {
+			// Never executed: nothing to add
+		}
 		}
 		return vo;
 	}

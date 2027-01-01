@@ -37,6 +37,20 @@ class SilentRequestHeaderAuthenticationFilterTest {
 	}
 
 	@Test
+	void doFilterWhitelistAssets() throws IOException, ServletException {
+		final var filter = newFilter();
+		final var request = mock(HttpServletRequest.class);
+		doReturn("/path/assets/index.js").when(request).getRequestURI();
+		doReturn(DispatcherType.REQUEST).when(request).getDispatcherType();
+		doReturn("/assets/index.js").when(request).getServletPath();
+		final var response = mock(HttpServletResponse.class);
+		final var chain = mock(FilterChain.class);
+		filter.doFilter(request, response, chain);
+		verify(chain).doFilter(request, response);
+		verifyNoInteractions(response);
+	}
+
+	@Test
 	void doFilterApiHealth() throws IOException, ServletException {
 		final var filter = newFilter();
 		final var request = mock(HttpServletRequest.class);

@@ -18,7 +18,14 @@ import static org.mockito.Mockito.when;
 class ExtendedSecurityExpressionHandlerTest {
 
 	@Test
-    void testHasHeader() {
+	void getAuthentication() {
+		final var authentication = mock(Authentication.class);
+		Assertions.assertSame(authentication, new ExtendedSecurityExpressionHandler()
+				.createSecurityExpressionRoot(authentication, mock(FilterInvocation.class)).getAuthentication());
+	}
+
+	@Test
+	void testHasHeader() {
         var invocation = mock(FilterInvocation.class);
         var request = mock(HttpServletRequest.class);
 		when(request.getHeader("header")).thenReturn("value");

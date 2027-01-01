@@ -285,6 +285,8 @@ class JavadocDocumentationProviderTest extends AbstractJavaDocTest {
 		Assertions.assertEquals("`<br>` & A", JavadocDocumentationProvider.htmlToMarkdown("<code>&lt;br&gt;</code> &amp; &#65;"));
 		// <pre><code> becomes a fenced block, inner whitespace preserved
 		Assertions.assertEquals("Sample:\n```\na < b\n  c\n```", JavadocDocumentationProvider.htmlToMarkdown("Sample:<pre><code>a &lt; b\n  c</code></pre>"));
+		// An already fenced block is kept as is: its content is neither markup, nor wrapped text
+		Assertions.assertEquals("Sample:\n\n```\na < b\n  <p>c\n```", JavadocDocumentationProvider.htmlToMarkdown("Sample:\n\n```\na < b\n  <p>c\n```"));
 		// Unknown tags are dropped
 		Assertions.assertEquals("Text", JavadocDocumentationProvider.htmlToMarkdown("<span class=\"x\">Text</span>"));
 		// Idempotent on already-converted text (some customizer paths normalize twice)

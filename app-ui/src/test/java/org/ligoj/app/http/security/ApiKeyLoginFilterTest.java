@@ -4,6 +4,7 @@
 package org.ligoj.app.http.security;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.core.Authentication;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -33,6 +35,15 @@ class ApiKeyLoginFilterTest {
      * The session resource of the API, on the local port and the context path of the request.
      */
     private static final String SESSION = "http://localhost:8080/ligoj/rest/session";
+
+    @Test
+    void defaultAuthenticationManager() throws IllegalAccessException {
+        // The API checks the credentials: the manager has nothing to add
+        final var authentication = mock(Authentication.class);
+        final var manager = (AuthenticationManager) FieldUtils.readField(new ApiKeyLoginFilter("/login-by-api-key", true), "authenticationManager", true);
+        Assertions.assertSame(authentication, manager.authenticate(authentication));
+        verifyNoInteractions(authentication);
+    }
 
     @Test
     void authenticateWithParameters() {
