@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-const sources = import.meta.glob(['../**/*.{vue,js}', '!../__tests__/**', '!../i18n/**', '!../LoginApp.vue', '!../LoginApiKeyApp.vue', '!../MfaApp.vue', '!../views/LoginView.vue'], { query: '?raw', import: 'default', eager: true })
+const sources = import.meta.glob(['../**/*.{vue,js}', '!../__tests__/**', '!../i18n/**', '!../LoginApp.vue', '!../LoginApiKeyApp.vue', '!../MfaApp.vue'], { query: '?raw', import: 'default', eager: true })
 
 const FRENCH = /[éèêàçùôîïœÉÈÊÀÇ][a-zA-Z]|\b(Accueil|Projets|Outils|Souscriptions|Utilisateurs|Rechercher|Annuler|Enregistrer|Supprimer|Fermer|Ajouter|Modifier|Groupes|Erreur|Chargement|Aucune?|Profil|Saisissez|Sélectionner)\b|fr-FR/
 
