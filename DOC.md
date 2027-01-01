@@ -1033,6 +1033,19 @@ The availability comes from the status changes recorded by the scheduled check o
 - The changes older than `event.retention` days are deleted. With less than 365 days, the oldest part of the year is unknown.
 - The size of the database is known for PostgreSQL and MySQL only. The numbers of rows are estimates of the database.
 
+The page also lists alerts, the most urgent first. They are computed by the browser when the page is open, nothing is sent nor stored:
+
+| Alert                     | Condition                                                                                                                           |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Security                  | A failing check of the [security score](docs/security-score.md), critical when it limits the score. Administrators who never signed in, accounts not used for 180 days. |
+| Health of the API         | The actuator answers `DOWN` or `OUT_OF_SERVICE`.                                                                                    |
+| Nodes                     | A node is down, critical during the first 24 hours.                                                                                 |
+| Runtime                   | CPU or disk from 85%, critical from 95%. Memory still used after a garbage collection from 80%, critical from 92%.                  |
+| Server errors             | At least 10 answers with a 5xx status, and 1% of the requests, since the start of the API.                                          |
+| Clocks                    | 5 seconds of difference with the API, critical from 30 seconds.                                                                     |
+| Identity data             | Last full read older than 48 hours.                                                                                                 |
+| Access to the database    | A slow measure from this browser. Opening the page runs a few pings and 100 short queries, without any write.                       |
+
 ## API Tokens
 
 API tokens are used to authenticate API calls instead of a password or other credentials.
