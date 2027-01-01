@@ -36,6 +36,26 @@ describe('sharedImports — the shared names a plugin bundle imports', () => {
       expect(sharedImports(`${header}var o = 1;\n${body}\n`)).toEqual({ vue: ['a'] })
     }
   })
+
+  it('reads a header of any kind of comments, and does not stop on a comment without end', () => {
+    const comments = ['/**/', '/***/', '/* a * b / c */', '/*\n * import { nope } from "vue"\n */', '// import { nope } from "vue"\n', '//\n', '/* // */', '// /*\n']
+    for (const comment of [...comments, comments.join(''), comments.join('\n')]) {
+      expect(sharedImports(`${comment}import { a } from "vue";`), comment).toEqual({ vue: ['a'] })
+      expect(sharedImports(`import { a } from "vue";${comment}\nimport { b } from "pinia"`), comment).toEqual({ vue: ['a'], pinia: ['b'] })
+    }
+    expect(sharedImports('import { a } from "vue";\n/* no end\nimport { b } from "pinia"')).toEqual({ vue: ['a'] })
+    expect(sharedImports('import { a } from "vue";\n// last line')).toEqual({ vue: ['a'] })
+  })
+
+  it.each([
+    ['a line of slashes', '/'.repeat(44)],
+    ['block comments', '/* a */\n'.repeat(28)],
+    ['banners', `/${'*'.repeat(80)}/\n`.repeat(24)]
+  ])('reads %s before the code without freezing the browser', (_, comments) => {
+    const start = performance.now()
+    expect(sharedImports(`import { a } from "vue";\n${comments}\nvar o = 1;\n`)).toEqual({ vue: ['a'] })
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
 })
 
 describe('missingExports — what this host lacks', () => {

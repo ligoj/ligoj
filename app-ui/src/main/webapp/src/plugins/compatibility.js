@@ -11,8 +11,9 @@ import { reactive } from 'vue'
 export const SHARED_SPECIFIERS = ['@ligoj/host', 'vue', 'vue-router', 'pinia', 'vuetify']
 
 // One statement of the import header, after blanks and comments: `import|export <clause> from "<specifier>"`, or a
-// side-effect `import "<specifier>"`. The clause holds only identifiers, braces, commas and `*`.
-const HEADER_STATEMENT = /(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*(?:(import|export)\b([\w$\s,{}*]*?)\bfrom\s*(["'])([^"'\n]+)\3|import\s*(["'])[^"'\n]+\5)\s*;?/y
+// side-effect `import "<specifier>"`. The clause holds only identifiers, braces, commas and `*`. Each comment matches in
+// one way only, up to its own end: otherwise the time doubles with each comment read before the code.
+const HEADER_STATEMENT = /(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n]*(?:\n|$))*(?:(import|export)\b([\w$\s,{}*]*?)\bfrom\s*(["'])([^"'\n]+)\3|import\s*(["'])[^"'\n]+\5)\s*;?/y
 
 /**
  * The `import|export … from` statements of the import header: the bundler hoists every static import to the top of
