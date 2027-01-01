@@ -242,6 +242,36 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 	}
 
 	/**
+	 * A loaded plug-in whose jar has been removed from the plug-ins directory, and another version is there.
+	 */
+	@Test
+	void findAllDeleted() throws IOException {
+		persistSamplePlugin();
+		final var loader = resource.getPluginClassLoader();
+		loader.getInstalledPlugins().put("plugin-sample-embedded", "plugin-sample-embedded-Z0000002Z0000000Z0000000Z0000000");
+		final var resource = new SystemPluginResource() {
+			@Override
+			protected PluginsClassLoader getPluginClassLoader() {
+				return loader;
+			}
+
+			@Override
+			protected String getLocation(final FeaturePlugin feature) {
+				return USER_HOME_DIRECTORY + "/not-exist-1.0.0.jar";
+			}
+		};
+		applicationContext.getAutowireCapableBeanFactory().autowireBean(resource);
+		try {
+			final var plugin = resource.findAll("central").stream().filter(p -> "service:sample".equals(p.getId())).findFirst()
+					.orElseThrow();
+			Assertions.assertTrue(plugin.isDeleted());
+			Assertions.assertEquals("2.0.0", plugin.getLatestLocalVersion());
+		} finally {
+			destroySingleton("sampleService");
+		}
+	}
+
+	/**
 	 * A plug-in embedded in the application (WAR) has a nested location, not a file: it cannot be deleted.
 	 */
 	@Test
@@ -767,6 +797,15 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 			java.nio.file.Files.setLastModifiedTime(root, old);
 			Assertions.assertEquals(recent.toString(), SystemPluginResource.lastModifiedTime(root));
 
+			// Only the files count: a link without target is ignored
+			java.nio.file.Files.createSymbolicLink(root.resolve("broken"), root.resolve("not-exist"));
+			Assertions.assertEquals(recent.toString(), SystemPluginResource.lastModifiedTime(root));
+
+			// No file at all: the directory itself
+			final var empty = java.nio.file.Files.createDirectory(root.resolve("empty"));
+			java.nio.file.Files.setLastModifiedTime(empty, old);
+			Assertions.assertEquals(old.toString(), SystemPluginResource.lastModifiedTime(empty));
+
 			// A plain file (jar): its own timestamp
 			final var jar = root.resolve("plugin.jar");
 			java.nio.file.Files.writeString(jar, "x");
@@ -1051,20 +1090,105 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 	}
 
 	@Test
+	void installOtherParent() throws IOException {
+		// Built without the parent of Ligoj: there is no requirement to check
+		final var jar = java.nio.file.Files.createTempFile("plugin-other", ".jar");
+		try (var input = newJar("plugin-other", "org.other", "99.0.0")) {
+			java.nio.file.Files.copy(input, jar, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			Assertions.assertNull(resource.getRequiredApiMajor(jar));
+			resource.checkApiCompatibility(jar, "plugin-other", "1.0.0");
+			Assertions.assertTrue(java.nio.file.Files.exists(jar));
+		} finally {
+			java.nio.file.Files.deleteIfExists(jar);
+		}
+	}
+
+	@Test
+	void installUnknownApi() throws IOException {
+		// The version of this instance is unknown: the plug-in is accepted
+		final var jar = java.nio.file.Files.createTempFile("plugin-sample", ".jar");
+		try (var input = newJar("plugin-sample", "99.0.0")) {
+			java.nio.file.Files.copy(input, jar, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			new SystemPluginResource() {
+				@Override
+				int getApiMajor() {
+					return 0;
+				}
+			}.checkApiCompatibility(jar, "plugin-sample", "1.0.0");
+			Assertions.assertTrue(java.nio.file.Files.exists(jar));
+		} finally {
+			java.nio.file.Files.deleteIfExists(jar);
+		}
+	}
+
+	@Test
+	void installIncompatibleApiNotDeletable() throws IOException {
+		// The refused plug-in cannot be deleted, here a directory with a file: it is still refused
+		final var jar = java.nio.file.Files.createTempDirectory("plugin-sample");
+		final var nested = java.nio.file.Files.createFile(jar.resolve("nested"));
+		try {
+			final var resource = new SystemPluginResource() {
+				@Override
+				Integer getRequiredApiMajor(final Path jar) {
+					return 99;
+				}
+			};
+			MatcherUtil.assertThrows(Assertions.assertThrows(ValidationJsonException.class,
+					() -> resource.checkApiCompatibility(jar, "plugin-sample", "1.0.0")), "artifact", "incompatible-api");
+			Assertions.assertTrue(java.nio.file.Files.exists(nested));
+		} finally {
+			FileUtils.deleteDirectory(jar.toFile());
+		}
+	}
+
+	@Test
 	void getApiMajor() {
 		// Read from the plugin-api Maven metadata of the classpath
 		Assertions.assertTrue(newPluginResourceInstall().getApiMajor() >= 5);
+	}
+
+	@Test
+	void getApiMajorFallback() {
+		// Without readable Maven metadata, the version comes from the jar of the plug-in contract
+		final var expected = SystemPluginResource.toMajor(FeaturePlugin.class.getPackage().getImplementationVersion());
+		Assertions.assertTrue(expected >= 5);
+		Assertions.assertEquals(expected, SystemPluginResource.getApiMajor(new ClassLoader(null) {
+			// No resource
+		}));
+		Assertions.assertEquals(expected, SystemPluginResource.getApiMajor(new ClassLoader(null) {
+			@Override
+			public InputStream getResourceAsStream(final String name) {
+				return new InputStream() {
+					@Override
+					public int read() throws IOException {
+						throw new IOException("unreadable");
+					}
+				};
+			}
+		}));
+	}
+
+	@Test
+	void toMajor() {
+		Assertions.assertEquals(5, SystemPluginResource.toMajor("5.0.8"));
+		Assertions.assertEquals(6, SystemPluginResource.toMajor("6-SNAPSHOT"));
+		Assertions.assertEquals(0, SystemPluginResource.toMajor("${project.version}"));
+		Assertions.assertEquals(0, SystemPluginResource.toMajor(null));
 	}
 
 	/**
 	 * A minimal plugin jar with an embedded Maven pom declaring the given plugin-parent version.
 	 */
 	private InputStream newJar(final String artifact, final String parentVersion) throws IOException {
+		return newJar(artifact, "org.ligoj.api", parentVersion);
+	}
+
+	private InputStream newJar(final String artifact, final String parentGroup, final String parentVersion) throws IOException {
 		final var bytes = new java.io.ByteArrayOutputStream();
 		try (var zip = new java.util.zip.ZipOutputStream(bytes)) {
 			if (parentVersion != null) {
 				zip.putNextEntry(new java.util.zip.ZipEntry("META-INF/maven/org.ligoj.plugin/" + artifact + "/pom.xml"));
-				zip.write(("<project><parent><groupId>org.ligoj.api</groupId><artifactId>plugin-parent</artifactId><version>"
+				zip.write(("<project><parent><groupId>" + parentGroup + "</groupId><artifactId>plugin-parent</artifactId><version>"
 						+ parentVersion + "</version></parent><artifactId>" + artifact + "</artifactId></project>").getBytes(StandardCharsets.UTF_8));
 				zip.closeEntry();
 			}
@@ -1368,6 +1492,112 @@ class SystemPluginResourceTest extends AbstractPluginTest {
 		Assertions.assertEquals("plugin-jar-not-found",
 				Assertions.assertThrows(BusinessException.class, () -> resource.disable("plugin-not-installed")).getMessage());
 		Assertions.assertThrows(BusinessException.class, () -> resource.enable("plugin-not-installed"));
+	}
+
+	@Test
+	void disableRemovedJar() throws IOException {
+		// Loaded from the plug-ins directory at startup, then its jar has been removed: not embedded, nothing to rename
+		resource.getPluginClassLoader().getInstalledPlugins().put("plugin-removed", "plugin-removed-Z0000001Z0000000Z0000000Z0000000");
+		Assertions.assertEquals("plugin-jar-not-found",
+				Assertions.assertThrows(BusinessException.class, () -> resource.disable("plugin-removed")).getMessage());
+	}
+
+	@Test
+	void disableWithoutPluginsClassLoader() {
+		final var resource = new SystemPluginResource();
+		Assertions.assertThrows(IllegalStateException.class, () -> resource.disable("plugin-foo"));
+		Assertions.assertThrows(IllegalStateException.class, () -> resource.enable("plugin-foo"));
+	}
+
+	@Test
+	void getDisabledPluginsNoDirectory() throws IOException {
+		// Safe mode, and a plug-ins directory not yet created
+		Assertions.assertTrue(new SystemPluginResource().getDisabledPlugins().isEmpty());
+		final var loader = mock(PluginsClassLoader.class);
+		when(loader.getPluginDirectory()).thenReturn(Paths.get(USER_HOME_DIRECTORY, "not-exist"));
+		Assertions.assertTrue(new SystemPluginResource() {
+			@Override
+			protected PluginsClassLoader getPluginClassLoader() {
+				return loader;
+			}
+		}.getDisabledPlugins().isEmpty());
+	}
+
+	/**
+	 * The greatest version is reported, following the version order and not the alphabetical one.
+	 */
+	@Test
+	void getDisabledPluginsVersions() throws IOException {
+		final var files = List.of(toDisabledFile("plugin-many-1.9.0"), toDisabledFile("plugin-many-1.10.0"), toDisabledFile("plugin-many-1.2.0"),
+				toDisabledFile("plugin-many-1.10.0-SNAPSHOT"), toDisabledFile("plugin-many"), toDisabledFile("plugin-no-version"));
+		try {
+			for (final var file : files) {
+				FileUtils.touch(file);
+			}
+			Assertions.assertEquals(Map.of("plugin-many", "plugin-many-1.10.0.jar", "plugin-no-version", "plugin-no-version.jar"),
+					resource.getDisabledPlugins());
+		} finally {
+			files.forEach(FileUtils::deleteQuietly);
+		}
+	}
+
+	private File toDisabledFile(final String name) {
+		return toFile(name + ".jar" + SystemPluginResource.DISABLED_SUFFIX);
+	}
+
+	/**
+	 * A plug-in downloaded, then disabled before any restart: never loaded, never persisted.
+	 */
+	@Test
+	void findAllDisabledBeforeRestart() throws IOException {
+		final var file = toDisabledFile("plugin-staged-tool-1.2.0");
+		try {
+			FileUtils.touch(file);
+			final var plugin = (LigojPluginVo) resource.findAll("central").stream().filter(p -> "plugin-staged-tool".equals(p.getId()))
+					.findFirst().orElseThrow();
+			Assertions.assertEquals("plugin-staged-tool", plugin.getName());
+			Assertions.assertEquals("plugin-staged-tool", plugin.getPlugin().getArtifact());
+			Assertions.assertEquals("?:staged-tool", plugin.getPlugin().getKey());
+			Assertions.assertEquals("1.2.0", plugin.getLatestLocalVersion());
+			Assertions.assertTrue(plugin.isDisabled());
+			Assertions.assertFalse(plugin.isLoaded());
+
+			// Without the listener of Ligoj, there is no state to report
+			resource.context = mock(org.springframework.context.ApplicationContext.class);
+			when(resource.context.getBeansOfType(FeaturePlugin.class)).thenReturn(applicationContext.getBeansOfType(FeaturePlugin.class));
+			final var plugins = resource.findAll("central");
+			Assertions.assertTrue(plugins.stream().allMatch(p -> p.getClass() == PluginVo.class));
+			Assertions.assertTrue(plugins.stream().anyMatch(p -> "plugin-staged-tool".equals(p.getId()) && "1.2.0".equals(p.getLatestLocalVersion())));
+			Assertions.assertTrue(plugins.stream().anyMatch(p -> p.getLocation() != null));
+		} finally {
+			FileUtils.deleteQuietly(file);
+		}
+	}
+
+	/**
+	 * A plug-in disabled, and not loaded by the last restart: its identity is kept.
+	 */
+	@Test
+	void findAllDisabledAfterRestart() throws IOException {
+		final var file = toDisabledFile("plugin-keep-1.0.0");
+		final var kept = new SystemPlugin();
+		kept.setKey("feature:keep");
+		kept.setArtifact("plugin-keep");
+		kept.setVersion("1.0.0");
+		kept.setType("FEATURE");
+		kept.setBasePackage("org.ligoj.app.plugin.keep");
+		repository.saveAndFlush(kept);
+		try {
+			FileUtils.touch(file);
+			final var plugin = (LigojPluginVo) resource.findAll("central").stream().filter(p -> "feature:keep".equals(p.getId()))
+					.findFirst().orElseThrow();
+			Assertions.assertEquals("plugin-keep", plugin.getName());
+			Assertions.assertTrue(plugin.isDisabled());
+			Assertions.assertFalse(plugin.isLoaded());
+			Assertions.assertNull(plugin.getLocation());
+		} finally {
+			FileUtils.deleteQuietly(file);
+		}
 	}
 
 	@Test

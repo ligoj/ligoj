@@ -48,14 +48,20 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.module.ModuleDescriptor;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.regex.Pattern;
 import java.util.*;
+import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -185,7 +191,7 @@ public class SystemPluginResource implements ISessionSettingsProvider {
 			p.setId(k);
 			p.setName(k);
 			p.setPlugin(plugin);
-			p.setLatestLocalVersion(toTrimmedVersion(file));
+			p.setLatestLocalVersion(toTrimmedVersion(Strings.CS.removeEnd(file, ".jar")));
 			markState(p, false, true);
 			return p;
 		}));
@@ -366,7 +372,7 @@ public class SystemPluginResource implements ISessionSettingsProvider {
 					.filter(n -> n.endsWith(".jar" + DISABLED_SUFFIX) && !n.endsWith("-javadoc.jar" + DISABLED_SUFFIX))
 					.map(n -> Strings.CS.removeEnd(n, DISABLED_SUFFIX))
 					.collect(Collectors.toMap(SystemPluginResource::toArtifact, Function.identity(),
-							(a, b) -> a.compareTo(b) >= 0 ? a : b));
+							BinaryOperator.maxBy(Comparator.comparing(SystemPluginResource::toVersion))));
 		}
 	}
 
@@ -376,6 +382,14 @@ public class SystemPluginResource implements ISessionSettingsProvider {
 	private static String toArtifact(final String jarName) {
 		final var matcher = PluginsClassLoader.VERSION_PATTERN.matcher(jarName);
 		return matcher.find() ? jarName.substring(0, matcher.start()) : Strings.CS.removeEnd(jarName, ".jar");
+	}
+
+	/**
+	 * Extract the comparable version from a versioned jar file name, the lowest one without version.
+	 */
+	private static ModuleDescriptor.Version toVersion(final String jarName) {
+		final var matcher = PluginsClassLoader.VERSION_PATTERN.matcher(jarName);
+		return ModuleDescriptor.Version.parse(matcher.find() ? matcher.group(2) : "0");
 	}
 
 	/**
@@ -749,17 +763,18 @@ public class SystemPluginResource implements ISessionSettingsProvider {
 	 * @return The major version, <code>0</code> when unknown.
 	 */
 	int getApiMajor() {
-		try (var input = SystemPluginResource.class.getClassLoader()
-				.getResourceAsStream("META-INF/maven/org.ligoj.api/plugin-api/pom.properties")) {
-			if (input != null) {
-				final var properties = new java.util.Properties();
-				properties.load(input);
-				return toMajor(properties.getProperty("version"));
-			}
+		return getApiMajor(SystemPluginResource.class.getClassLoader());
+	}
+
+	static int getApiMajor(final ClassLoader classLoader) {
+		final var properties = new Properties();
+		try (var input = Objects.requireNonNullElseGet(
+				classLoader.getResourceAsStream("META-INF/maven/org.ligoj.api/plugin-api/pom.properties"), InputStream::nullInputStream)) {
+			properties.load(input);
 		} catch (final IOException e) {
 			log.warn("Unable to read the plugin-api version", e);
 		}
-		return toMajor(FeaturePlugin.class.getPackage().getImplementationVersion());
+		return toMajor(properties.getProperty("version", FeaturePlugin.class.getPackage().getImplementationVersion()));
 	}
 
 	/**
@@ -788,7 +803,7 @@ public class SystemPluginResource implements ISessionSettingsProvider {
 	private static final java.util.regex.Pattern API_PARENT_VERSION = java.util.regex.Pattern.compile(
 			"<parent>\\s*<groupId>org\\.ligoj\\.api</groupId>\\s*<artifactId>[^<]+</artifactId>\\s*<version>(\\d+)");
 
-	private static int toMajor(final String version) {
+	static int toMajor(final String version) {
 		if (version == null) {
 			return 0;
 		}
@@ -998,26 +1013,19 @@ public class SystemPluginResource implements ISessionSettingsProvider {
 	 * @throws IOException When the path cannot be read.
 	 */
 	static String lastModifiedTime(final java.nio.file.Path location) throws IOException {
+		final var times = new TreeSet<FileTime>();
 		if (Files.isDirectory(location)) {
-			try (var files = Files.walk(location)) {
-				return files.filter(Files::isRegularFile).map(f -> {
-					try {
-						return Files.getLastModifiedTime(f);
-					} catch (final IOException ioe) {
-						throw new java.io.UncheckedIOException(ioe);
+			Files.walkFileTree(location, new SimpleFileVisitor<>() {
+				@Override
+				public FileVisitResult visitFile(final java.nio.file.Path file, final BasicFileAttributes attributes) throws IOException {
+					if (Files.isRegularFile(file)) {
+						times.add(Files.getLastModifiedTime(file));
 					}
-				}).max(Comparator.naturalOrder()).orElseGet(() -> {
-					try {
-						return Files.getLastModifiedTime(location);
-					} catch (final IOException ioe) {
-						throw new java.io.UncheckedIOException(ioe);
-					}
-				}).toString();
-			} catch (final java.io.UncheckedIOException uioe) {
-				throw uioe.getCause();
-			}
+					return FileVisitResult.CONTINUE;
+				}
+			});
 		}
-		return Files.getLastModifiedTime(location).toString();
+		return (times.isEmpty() ? Files.getLastModifiedTime(location) : times.last()).toString();
 	}
 
 	/**
