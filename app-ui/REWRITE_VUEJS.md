@@ -7,7 +7,7 @@ Reference for the Vue UI: how the host shell and the plugin bundles fit together
 1. Read this document; the later sections are denser than the first ones.
 2. Read the reference plugins: `ligoj-plugins/plugin-id/ui/src/index.js` (service-level contract), `ligoj-plugins/plugin-id-ldap/ui/src/index.js` (tool-level variant), `ligoj-plugins/plugin-ui/ui/src/views/SubscribeWizardView.vue` (subscription wizard).
 3. Read the host surface: `app-ui/src/main/webapp/src/host.js` (public API), `plugins/loader.js` (`loadPlugin`, `pluginIdFromKey`, `requires`, in-flight dedup), `plugins/registry.js` (`register`, `get`, `callFeature`).
-4. Run the tests before changing anything: host `cd app-ui/src/main/webapp && npm run test --silent`; plugin `cd ligoj-plugins/plugin-<id>/ui && npm test`.
+4. Run the tests before changing anything: host `cd app-ui/src/main/webapp && npm run test --silent` (`npm run test:coverage` writes `app-ui/target/web-coverage/lcov.info`, the report the GitHub build sends to SonarCloud); plugin `cd ligoj-plugins/plugin-<id>/ui && npm test`.
 
 # Stack and principles
 

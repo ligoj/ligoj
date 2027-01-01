@@ -212,6 +212,15 @@ export default defineConfig({
         inline: ['vuetify'],
       },
     },
+    // `npm run test:coverage`: every source file counts, even the ones no test
+    // loads. The report goes out of the webapp folder, packed as is in the WAR,
+    // and its paths are relative to `app-ui`, the module SonarCloud analyzes.
+    coverage: {
+      include: ['src/**/*.{js,vue}'],
+      exclude: ['src/__tests__/**'],
+      reporter: ['text-summary', ['lcovonly', { projectRoot: resolve(import.meta.dirname, '../../..') }]],
+      reportsDirectory: resolve(import.meta.dirname, '../../../target/web-coverage'),
+    },
   },
   build: {
     // Vuetify ships ~530 KB minified — that's the whole component
