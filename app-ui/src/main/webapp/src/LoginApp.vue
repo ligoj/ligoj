@@ -70,8 +70,8 @@
                 &#x21bb;
               </button>
             </div>
-            <span class="label">{{ msg.captcha }}</span>
-            <input v-model="captcha" type="text" autocomplete="off" @input="clearFieldError('captcha')" />
+            <label class="label" for="captcha">{{ msg.captcha }}</label>
+            <input id="captcha" v-model="captcha" type="text" autocomplete="off" @input="clearFieldError('captcha')" />
             <span class="field-hint">{{ msg.helpCaptcha }}</span>
             <span v-if="fieldErrors.captcha" class="field-error">{{ fieldErrors.captcha }}</span>
           </div>

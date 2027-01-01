@@ -43,7 +43,7 @@
             <div class="ptt">{{ t('profile.skipUnsavedConfirmation') }}</div>
             <div class="pth">{{ t('profile.skipUnsavedConfirmationHint') }}</div>
           </div>
-          <span class="sw" :class="{ on: skipUnsavedConfirmation }" role="switch" :aria-checked="skipUnsavedConfirmation" @click="onSkipUnsavedChange(!skipUnsavedConfirmation)"></span>
+          <button type="button" class="sw" :class="{ on: skipUnsavedConfirmation }" role="switch" :aria-checked="skipUnsavedConfirmation" :aria-label="t('profile.skipUnsavedConfirmation')" @click="onSkipUnsavedChange(!skipUnsavedConfirmation)"></button>
         </div>
 
         <div class="pref-row">
@@ -52,7 +52,7 @@
             <div class="ptt">{{ t('profile.compact') }}</div>
             <div class="pth">{{ t('profile.compactHint') }}</div>
           </div>
-          <span class="sw" :class="{ on: compact }" role="switch" :aria-checked="compact" @click="onCompactChange(!compact)"></span>
+          <button type="button" class="sw" :class="{ on: compact }" role="switch" :aria-checked="compact" :aria-label="t('profile.compact')" @click="onCompactChange(!compact)"></button>
         </div>
 
         <div class="pref-row">
@@ -61,7 +61,7 @@
             <div class="ptt">{{ t('profile.reduceMotion') }}</div>
             <div class="pth">{{ t('profile.reduceMotionHint') }}</div>
           </div>
-          <span class="sw" :class="{ on: reduceMotion }" role="switch" :aria-checked="reduceMotion" @click="onReduceMotionChange(!reduceMotion)"></span>
+          <button type="button" class="sw" :class="{ on: reduceMotion }" role="switch" :aria-checked="reduceMotion" :aria-label="t('profile.reduceMotion')" @click="onReduceMotionChange(!reduceMotion)"></button>
         </div>
 
         <div v-if="auth.isAdmin" class="pref-row">
@@ -70,7 +70,7 @@
             <div class="ptt">{{ t('profile.demoMode') }}</div>
             <div class="pth">{{ t('profile.demoModeHint') }}</div>
           </div>
-          <span class="sw" :class="{ on: demoEnabled }" role="switch" :aria-checked="demoEnabled" @click="setDemoEnabled(!demoEnabled)"></span>
+          <button type="button" class="sw" :class="{ on: demoEnabled }" role="switch" :aria-checked="demoEnabled" :aria-label="t('profile.demoMode')" @click="setDemoEnabled(!demoEnabled)"></button>
           <v-tooltip activator="parent" location="top" max-width="340" :text="t('profile.demoModeTooltip')" />
         </div>
 
@@ -1011,6 +1011,8 @@ onBeforeUnmount(() => { if (typeof document !== 'undefined') document.removeEven
 .sw {
   width: 46px;
   height: 26px;
+  padding: 0;
+  border: 0;
   border-radius: 20px;
   background: var(--line);
   position: relative;

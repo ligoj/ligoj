@@ -31,7 +31,8 @@
                 @click="toggleAll" @keydown.enter.prevent="toggleAll" @keydown.space.prevent="toggleAll" />
             </th>
             <th v-for="h in headers" :key="h.key" :class="[h.align === 'center' && 'center', h.align === 'end' && 'end', h.sortable && 'sortable', sortKey === h.key && 'sorted']"
-              :style="h.width ? { width: h.width } : null" @click="h.sortable && toggleSort(h.key)">
+              :style="h.width ? { width: h.width } : null" :tabindex="h.sortable ? 0 : undefined" :aria-sort="ariaSort(h)"
+              @click="h.sortable && toggleSort(h.key)" @keydown.enter.self="h.sortable && toggleSort(h.key)" @keydown.space.self.prevent="h.sortable && toggleSort(h.key)">
               <!-- `solo`: a slot or an icon alone, centered over the cells without the sort arrow, see .th-in.solo -->
               <span class="th-in" :class="{ center: h.align === 'center', end: h.align === 'end', solo: !!slots[`header.${h.key}`] || !h.label }">
                 <slot v-if="slots[`header.${h.key}`]" :name="`header.${h.key}`" :header="h" />
@@ -92,7 +93,8 @@
             </td>
           </tr>
           <template v-else>
-            <tr v-for="(item, i) in items" :key="rowKey(item, i)" class="row-in" :style="{ animationDelay: Math.min(i, 18) * 28 + 'ms' }" :class="{ 'is-selected': isSelected(item), clickable: hasRowClick }" @click="hasRowClick && $emit('row-click', item)">
+            <tr v-for="(item, i) in items" :key="rowKey(item, i)" class="row-in" :style="{ animationDelay: Math.min(i, 18) * 28 + 'ms' }" :class="{ 'is-selected': isSelected(item), clickable: hasRowClick }"
+              :tabindex="hasRowClick ? 0 : undefined" @click="hasRowClick && $emit('row-click', item)" @keydown.enter.self="hasRowClick && $emit('row-click', item)">
               <td v-if="selectable" class="cbx-col" @click.stop>
                 <span class="cbx" :class="{ on: isSelected(item) }" role="checkbox" :aria-checked="isSelected(item)" tabindex="0"
                   @click="toggleOne(item)" @keydown.enter.prevent="toggleOne(item)" @keydown.space.prevent="toggleOne(item)" />
@@ -110,14 +112,14 @@
     </div>
 
     <div class="pg">
-      <span class="pg-rows">
+      <label class="pg-rows">
         {{ t('common.rows') }} :
         <span class="pp-sel">
           <select :value="itemsPerPage" @change="onPerPage($event.target.value)">
             <option v-for="n in perPageOptions" :key="n" :value="n">{{ n }}</option>
           </select>
         </span>
-      </span>
+      </label>
       <span class="pg-range">{{ rangeLabel }}</span>
       <span class="pg-nav">
         <button class="iconbtn" :disabled="page <= 1" :aria-label="t('common.previousPage')" @click="goTo(page - 1)"><v-icon size="18">mdi-chevron-left</v-icon><v-tooltip activator="parent" location="top"><LjTip :title="t('common.previousPage')" :text="t('common.previousPageTip')" /></v-tooltip></button>
@@ -266,6 +268,12 @@ function emitOptions() {
   })
 }
 
+/* The order of the sorted column, for the screen readers */
+function ariaSort(h) {
+  if (!h.sortable || sortKey.value !== h.key) return undefined
+  return sortOrder.value === 'desc' ? 'descending' : 'ascending'
+}
+
 function toggleSort(key) {
   if (sortKey.value === key) {
     sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc'
@@ -372,6 +380,7 @@ thead th.center { text-align: center; }
 thead th.end { text-align: right; }
 thead th.sortable { cursor: pointer; transition: color .12s; }
 thead th.sortable:hover { color: var(--ink); }
+thead th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 thead th.sorted { color: var(--ink); }
 .th-in { display: inline-flex; align-items: center; gap: 6px; }
 .th-in.center { justify-content: center; }
@@ -393,6 +402,7 @@ tbody tr.clickable { cursor: pointer; }
 tbody tr:hover { background: var(--hover); }
 /* Left accent bar on hover for a premium, scannable feel. */
 tbody tr.clickable:hover td:first-child { box-shadow: inset 3px 0 0 0 var(--accent); }
+tbody tr.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 tbody tr.is-selected { background: rgba(var(--v-theme-primary), .07); }
 tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 0 var(--accent); }
 tbody tr:last-child td { border-bottom: 0; }

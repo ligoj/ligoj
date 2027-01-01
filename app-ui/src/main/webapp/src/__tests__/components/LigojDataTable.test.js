@@ -104,4 +104,12 @@ describe('LigojDataTable', () => {
     await wrapper.vm.$nextTick()
     expect(wrapper.emitted('tool-action')?.[0]).toEqual(['delete-all'])
   })
+
+  it('sorts once from the text of a header with a tooltip', async () => {
+    const wrapper = mountTable({ headers: [{ title: 'Name', key: 'name', tooltip: 'The name' }, { title: '', key: 'actions', sortable: false }] })
+    await wrapper.find('.ligoj-th-tooltip').trigger('click')
+    expect(wrapper.find('th').attributes('aria-sort')).toBe('ascending')
+    await wrapper.find('.ligoj-th-tooltip').trigger('click')
+    expect(wrapper.find('th').attributes('aria-sort')).toBe('descending')
+  })
 })

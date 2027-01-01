@@ -85,7 +85,7 @@ watch(() => props.modelValue, (open) => {
   suggestions.value = []
   minutes.value = durations.value[0] ?? null
   errors.clearValidationErrors()
-  load('')
+  void load('')
 }, { immediate: true })
 
 function search(query) {
@@ -104,6 +104,9 @@ async function load(term) {
   try {
     const users = await runAs.searchUsers(term)
     if (latest === token) suggestions.value = users
+  } catch {
+    // Network failure: nobody to suggest, the user can still be typed
+    if (latest === token) suggestions.value = []
   } finally {
     if (latest === token) loading.value = false
   }

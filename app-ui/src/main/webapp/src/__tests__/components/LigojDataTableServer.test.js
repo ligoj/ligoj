@@ -96,4 +96,12 @@ describe('LigojDataTableServer', () => {
     URL.revokeObjectURL = origRevoke
     clickSpy.mockRestore()
   })
+
+  it('sorts once from the text of a header with a tooltip', async () => {
+    const wrapper = mountServer({ headers: [{ title: 'Name', key: 'name', tooltip: 'The name' }, { title: '', key: 'actions', sortable: false }] })
+    await wrapper.find('.ligoj-th-tooltip').trigger('click')
+    expect(wrapper.find('th').attributes('aria-sort')).toBe('ascending')
+    await wrapper.find('.ligoj-th-tooltip').trigger('click')
+    expect(wrapper.find('th').attributes('aria-sort')).toBe('descending')
+  })
 })

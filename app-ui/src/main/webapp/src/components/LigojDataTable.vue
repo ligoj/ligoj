@@ -33,12 +33,12 @@
     <template
       v-for="h in tooltipHeaders"
       :key="h.slotName"
-      #[h.slotName]="{ column, getSortIcon, toggleSort }"
+      #[h.slotName]="{ column, getSortIcon }"
     >
+      <!-- No click here: the header cell sorts already, with the mouse and the keyboard -->
       <span
         class="ligoj-th-tooltip"
         :class="{ 'ligoj-th-sortable': column.sortable }"
-        @click="column.sortable && toggleSort?.(column)"
       >
         {{ column.title }}
         <v-icon

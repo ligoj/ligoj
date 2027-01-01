@@ -64,3 +64,58 @@ describe('LjDataTable header cells', () => {
     expect(w.find('th.gear-col .vicon').text()).toBe('mdi-dots-vertical')
   })
 })
+
+describe('LjDataTable with the keyboard', () => {
+  const ITEMS = [{ id: 1, name: 'A' }, { id: 2, name: 'B' }]
+  // The table asks for its first page once mounted, without sort
+  const sorts = (w) => w.emitted('update:options').flatMap(([o]) => o.sortBy)
+  const press = (w, key) => w.trigger('keydown', { key })
+
+  it('sorts from a focused header with Enter and Space, and tells the order', async () => {
+    const w = mount(LjDataTable, { props: { headers: [{ key: 'name', label: 'Name', sortable: true }, { key: 'note', label: 'Note' }], items: ITEMS, itemsLength: 2, tools: false }, global: { stubs } })
+    const [name, note] = w.findAll('th')
+    expect(name.attributes('tabindex')).toBe('0')
+    expect(name.attributes('aria-sort')).toBeUndefined()
+    await press(name, 'Enter')
+    expect(sorts(w)).toEqual([{ key: 'name', order: 'asc' }])
+    expect(name.attributes('aria-sort')).toBe('ascending')
+    await press(name, ' ')
+    expect(sorts(w)).toEqual([{ key: 'name', order: 'asc' }, { key: 'name', order: 'desc' }])
+    expect(name.attributes('aria-sort')).toBe('descending')
+    // Not sortable: neither focused, nor sorted
+    expect(note.attributes('tabindex')).toBeUndefined()
+    await press(note, 'Enter')
+    expect(sorts(w)).toHaveLength(2)
+  })
+
+  it('leaves the keys of a control inside a header to this control', async () => {
+    const w = mount(LjDataTable, { props: { headers: [{ key: 'name', label: 'Name', sortable: true }], items: ITEMS, itemsLength: 2, tools: false }, slots: { 'header.name': () => h('button', 'Filter') }, global: { stubs } })
+    await press(w.find('th button'), 'Enter')
+    expect(sorts(w)).toEqual([])
+  })
+
+  it('opens a clickable row with Enter, not from a control of this row', async () => {
+    const opened = []
+    const w = mount(LjDataTable, { props: { headers: [{ key: 'name', label: 'Name' }], items: ITEMS, itemsLength: 2, tools: false, selectable: true, onRowClick: (item) => opened.push(item.id) }, global: { stubs } })
+    const row = w.findAll('tbody tr')[1]
+    expect(row.attributes('tabindex')).toBe('0')
+    await press(row, 'Enter')
+    expect(opened).toEqual([2])
+    await press(row.find('.cbx'), 'Enter')
+    expect(opened).toEqual([2])
+    expect(w.emitted('update:modelValue')).toEqual([[[2]]])
+  })
+
+  it('does not focus the rows without action', async () => {
+    const w = mount(LjDataTable, { props: { headers: [{ key: 'name', label: 'Name' }], items: ITEMS, itemsLength: 2, tools: false }, global: { stubs } })
+    const row = w.find('tbody tr')
+    expect(row.attributes('tabindex')).toBeUndefined()
+    await press(row, 'Enter')
+    expect(w.emitted('row-click')).toBeUndefined()
+  })
+
+  it('names the list of rows per page', () => {
+    const labels = mountTable().find('.pg select').element.labels
+    expect([...labels].map((l) => l.firstChild.textContent.trim())).toEqual(['Rows :'])
+  })
+})

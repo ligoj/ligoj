@@ -60,6 +60,22 @@ describe('<RunAsDialog />', () => {
     w.unmount()
   })
 
+  it('suggests nobody when the search fails', async () => {
+    const w = render(POLICY, [ALICE])
+    await flushPromises()
+    const field = w.findComponent(UserField)
+    expect(field.props('items')).toEqual([ALICE])
+    const failed = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    useRunAsStore().searchUsers = failed
+    await w.setProps({ modelValue: false })
+    await w.setProps({ modelValue: true })
+    await flushPromises()
+    expect(failed).toHaveBeenCalledWith('')
+    expect(field.props('items')).toEqual([])
+    expect(field.props('loading')).toBe(false)
+    w.unmount()
+  })
+
   it('searches from the first typed character, once the typing pauses, and keeps the latest answer only', async () => {
     vi.useFakeTimers()
     const w = render(POLICY)
