@@ -42,7 +42,7 @@ jobs:
         working-directory: app-ui/src/main/webapp
         # The report is written out of "target", cleaned by the next step, and the dependencies must not be packed in the WAR
         run: |
-          npm ci --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           npm run test:coverage -- --coverage.reportsDirectory="$RUNNER_TEMP/web-coverage"
           rm -rf node_modules
       - name: Build and analyze
